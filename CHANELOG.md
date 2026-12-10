@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Switched to Go 1.27.4
+- Switched to Go 1.27.5
 
 ### Removed
 

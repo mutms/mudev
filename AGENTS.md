@@ -30,7 +30,7 @@ catalogue (`../../../mdl-plugins`) resolves.
 
 `mdl-recipes` is public: `https://…` remotes, read-only, consumed by CI and others.
 `dev-recipes` holds the MuTMS working recipes with `git@…` remotes. Reach it by path
-(`mudev clone /srv/extra/dev-recipes/mutms/dev/5.2.yaml`) or via `MUDEV_RECIPES_DIRECTORY`.
+(`mudev clone /srv/extra/dev-recipes/mutms/dev/5.2.yaml <directory>`) or via `MUDEV_RECIPES_DIRECTORY`.
 **Never move a `git@…` dev recipe into the public catalogue.**
 
 On the mpd VM, `mpd --vm-setup` clones this repo and runs `make install`. Runtime containers

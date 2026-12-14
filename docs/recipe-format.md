@@ -173,7 +173,7 @@ every git tool on the machine rather than only to mudev. **Never put a token in 
 recipe is a file that gets committed and shared.
 
 
-## Clone flow (`mudev clone <recipe>`)
+## Clone flow (`mudev clone <recipe> <directory>`)
 
 `<recipe>` is resolved first: an existing file / `.yaml` path is loaded directly (handy for
 ad-hoc private recipes — a flat `somecustomer-4.5.12.yaml` per site, self-contained, no catalogue

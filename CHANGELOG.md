@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `clone` requires the target directory; use `mudev clone <recipe> .` for the current directory.
 - `clone` no longer creates, refreshes or uses `/srv/extra/moodle.git`; `MUDEV_MOODLE_MIRROR` is
   replaced by `MUDEV_GIT_CACHE_DIRECTORY` / `--git-cache-dir`.
 - Updated Go dependencies

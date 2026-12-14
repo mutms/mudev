@@ -6,7 +6,7 @@ workspace workflow.
 
 | Command                         | What it does                                                      |
 |---------------------------------|-------------------------------------------------------------------|
-| `clone <recipe> [<dir>]`        | assemble a tree into `<dir>` or `.`; idempotent, resumable        |
+| `clone <recipe> <dir>`          | assemble a tree into `<dir>` (`.` for here); idempotent, resumable |
 | `list`                          | one line per checkout — state, branch, version, release           |
 | `status [git args…]`            | git status, only where there is something to report               |
 | `fetch`                         | every remote of every checkout, in the recipe's order             |
@@ -55,15 +55,15 @@ mudev clone mutms/dev/5.2 /srv/projects/mutms52
 ```
 
 `clone` takes either a catalogue identifier (`vendor/stream/version`) or a path to a recipe
-file, and optionally a directory, as `git clone` does. A directory that does not exist is
-created; an existing one keeps its owner and permissions. Without a directory, `clone` uses
-the current one. It checks Moodle core out into that directory and every plugin as its own git
+file, and a directory. A directory that does not exist is created, as `git clone` does; an
+existing one keeps its owner and permissions. Use `.` for the current directory: the directory
+is required, so a forgotten one cannot fill whatever directory you are in. It checks Moodle core out into that directory and every plugin as its own git
 repository at its place in the tree, excluded in the surrounding repo so `git status` stays
 clean. What it did is recorded step by step in `.mudev.json` (the *live recipe*), and the
 command is idempotent: run it again to resume an interrupted clone, or to pick up plugins the
 recipe has gained since.
 
-For a MuTMS release, clone the `release` edition (`mudev clone mutms/release/5.2.4.01`). It is
+For a MuTMS release, clone the `release` edition (`mudev clone mutms/release/5.2.4.01 mutms52`). It is
 one repository at a release tag, with every plugin already merged in, so you get a single
 checkout instead of one per plugin.
 

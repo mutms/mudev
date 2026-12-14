@@ -84,7 +84,7 @@ credit is a courtesy, not a condition.
 - [mdl-recipes](https://github.com/mutms/mdl-recipes) — `<vendor>/<stream>/<version>.yaml`,
   what a site is. Identifier `mutms/release/5.2.4.01`.
 
-A recipe does not have to come from a catalogue at all: `mudev clone ./mysite.yaml` takes a
+A recipe does not have to come from a catalogue at all: `mudev clone ./mysite.yaml mysite` takes a
 self-contained file, which is what `mudev recipe export` produces.
 
 ## Docs

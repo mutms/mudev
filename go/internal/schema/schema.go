@@ -13,7 +13,7 @@ import (
 	"sync"
 
 	"github.com/google/jsonschema-go/jsonschema"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	schemadata "github.com/mutms/mudev/go/schema"
 )

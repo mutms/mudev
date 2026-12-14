@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/mutms/mudev/go/internal/config"
 )
@@ -197,8 +197,8 @@ func render(live *Live) ([]byte, error) {
 // keyOrder is the order an exported recipe writes its keys in: what a reader
 // wants first, first.
 //
-// yaml.v3 sorts map keys alphabetically, which for a plugin entry buries the
-// name somewhere after `license` — tolerable in a file nobody reads, but an
+// The yaml encoder sorts map keys alphabetically, which for a plugin entry buries
+// the name somewhere after `license` — tolerable in a file nobody reads, but an
 // exported recipe is meant to be committed, reviewed and edited by hand. One
 // list serves every level of the document: a recipe, the base block, a plugin
 // entry and a git source each use the subset of it that applies to them —

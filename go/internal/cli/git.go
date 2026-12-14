@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mutms/mudev/go/internal/config"
 	"github.com/mutms/mudev/go/internal/workspace"
 )
 
@@ -13,9 +14,10 @@ import (
 func newGitCmd(s *settings) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "git",
-		Short: "Apply a git setting to every repository below the current directory",
+		Short: "Git helpers: the git cache, and settings for every repository below the current directory",
 	}
 
+	cmd.AddCommand(newGitCacheCmd(s))
 	cmd.AddCommand(newGitSetCmd(s))
 
 	return cmd
@@ -47,6 +49,42 @@ func newGitSetCmd(s *settings) *cobra.Command {
 				Root:   root,
 				Key:    args[0],
 				Value:  args[1],
+				Out:    cmd.OutOrStdout(),
+			})
+		},
+	}
+
+	return cmd
+}
+
+// newGitCacheCmd builds `mudev git cache [<mirror-url>]`.
+func newGitCacheCmd(s *settings) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "cache [<mirror-url>]",
+		Short: "Create or refresh the git cache that new checkouts borrow objects from",
+		Long: "Create or refresh bare repositories of Moodle and of every MuTMS plugin in the\n" +
+			"plugin catalogue, in the git cache directory (default " + config.DefaultGitCacheDir + ").\n\n" +
+			"Every new checkout made by clone or recipe add borrows objects from the cache, so\n" +
+			"it downloads only what the cache does not have. Moodle core always uses the\n" +
+			"Moodle cache, also when it comes from a MuTMS repository.\n\n" +
+			"Repositories are cloned from " + workspace.DefaultCacheSource + ", or from a mirror with the\n" +
+			"same owner/repository names:\n\n" +
+			"  mudev git cache\n" +
+			"  mudev git cache https://git.example.org/\n" +
+			"  mudev git cache git@git.example.org\n\n" +
+			"Run it again to fetch new commits. Nothing is ever deleted from the cache:\n" +
+			"workspaces depend on it.",
+		Args: cobra.MaximumNArgs(1),
+
+		RunE: func(cmd *cobra.Command, args []string) error {
+			source := ""
+			if len(args) == 1 {
+				source = args[0]
+			}
+
+			return workspace.Cache(cmd.Context(), workspace.CacheOptions{
+				Config: s.cfg,
+				Source: source,
 				Out:    cmd.OutOrStdout(),
 			})
 		},

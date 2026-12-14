@@ -73,26 +73,29 @@ func TestAnchorUsesTheFilesDirectory(t *testing.T) {
 	}
 }
 
-func TestMoodleMirrorOffSwitch(t *testing.T) {
+func TestGitCacheDir(t *testing.T) {
 	c := Defaults()
-	if c.MoodleMirror != DefaultMoodleMirror || c.MoodleUpstream != MoodleUpstream {
+	if c.GitCacheDir != DefaultGitCacheDir {
 		t.Fatalf("defaults = %+v", c)
 	}
 
-	// Anything but 0 keeps the mirror.
-	t.Setenv(EnvMoodleMirror, "1")
+	t.Setenv(EnvGitCacheDir, "/elsewhere/gitcache")
 	if err := ApplyEnv(&c); err != nil {
 		t.Fatal(err)
 	}
-	if c.MoodleMirror != DefaultMoodleMirror {
-		t.Errorf("MoodleMirror = %q, want default", c.MoodleMirror)
+	if c.GitCacheDir != "/elsewhere/gitcache" {
+		t.Errorf("GitCacheDir = %q, want the env value", c.GitCacheDir)
 	}
 
-	t.Setenv(EnvMoodleMirror, "0")
+	// An empty value disables the cache.
+	t.Setenv(EnvGitCacheDir, "")
 	if err := ApplyEnv(&c); err != nil {
 		t.Fatal(err)
 	}
-	if c.MoodleMirror != "" {
-		t.Errorf("MoodleMirror = %q, want disabled", c.MoodleMirror)
+	if err := c.Resolve(); err != nil {
+		t.Fatal(err)
+	}
+	if c.GitCacheDir != "" {
+		t.Errorf("GitCacheDir = %q, want disabled", c.GitCacheDir)
 	}
 }

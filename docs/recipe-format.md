@@ -152,8 +152,8 @@ schema does not constrain.
 on the plugins whose entry carries the recipe's flavour; tagging and changelogs are not
 implemented yet. mudev warns when the name is not one it knows. `fetch_order` is deprecated and ignored: it
 is still accepted so live recipes of older workspaces load, and mudev drops it when it rewrites
-them. mudev fetches `origin` first and the rest alphabetically, and Moodle core is sped up by the
-local mirror instead (see `docs/usage.md`).
+them. mudev fetches `origin` first and the rest alphabetically, and checkouts are sped up by the
+git cache instead (see `docs/usage.md`).
 
 ## Remote URLs and credentials
 

@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `git cache [<mirror-url>]`: creates or refreshes bare repositories of Moodle and of every MuTMS
+  plugin in `/srv/extra/gitcache`, from GitHub or a mirror. New checkouts borrow objects from it.
+
 ### Changed
 
+- `clone` no longer creates, refreshes or uses `/srv/extra/moodle.git`; `MUDEV_MOODLE_MIRROR` is
+  replaced by `MUDEV_GIT_CACHE_DIRECTORY` / `--git-cache-dir`.
 - Updated Go dependencies
 - Switched to the maintained go.yaml.in/yaml/v3
 

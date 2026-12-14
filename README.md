@@ -56,8 +56,8 @@ mudev clone mutms/release/5.2.4.01 /srv/projects/mutms52
 The recipe is either a catalogue identifier (`vendor/stream/version`) or a path to a recipe
 file. [Browse the available recipes](https://github.com/mutms/mdl-recipes). `clone` is
 idempotent — run it again to resume an interrupted clone or to pick up plugins the recipe has
-gained. Moodle core borrows its history from the local mirror `/srv/extra/moodle.git`, so a new
-workspace downloads and stores only what upstream Moodle does not have.
+gained. Run `mudev git cache` once first: new checkouts then borrow history from the bare
+repositories in `/srv/extra/gitcache`, and download only what the cache does not have.
 
 **Add a plugin** to a workspace you already have, and it lands at the right place on the right
 branch for that Moodle:

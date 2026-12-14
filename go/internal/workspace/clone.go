@@ -312,7 +312,7 @@ func (c *cloner) assembleBase(ctx context.Context) error {
 			return err
 		}
 
-		c.useMirror(ctx, c.root)
+		c.useCache(c.root, moodleCacheKey)
 
 		if err := c.acquire(ctx, c.root, gs.Remotes, ref, c.recipe.Base.Localbranch); err != nil {
 			return err
@@ -325,7 +325,7 @@ func (c *cloner) assembleBase(ctx context.Context) error {
 		// plugins installed on top of nothing.
 		c.printf("base: incomplete checkout — completing it at %s", ref)
 
-		c.useMirror(ctx, c.root)
+		c.useCache(c.root, moodleCacheKey)
 
 		if err := c.acquire(ctx, c.root, gs.Remotes, ref, c.recipe.Base.Localbranch); err != nil {
 			return err
@@ -422,6 +422,8 @@ func (c *cloner) assemblePlugin(ctx context.Context, p resolvedPlugin) error {
 		if err := c.client.Init(ctx, dir); err != nil {
 			return err
 		}
+
+		c.useCache(dir, originCacheKey(p.Remotes))
 
 		if err := c.acquire(ctx, dir, p.Remotes, p.Ref, p.Localbranch); err != nil {
 			return err

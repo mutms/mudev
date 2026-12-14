@@ -13,11 +13,11 @@ import (
 )
 
 // runGit runs a git command in dir, failing the test if it does not succeed.
-// testConfig is the default configuration without the local Moodle mirror,
+// testConfig is the default configuration without the git cache,
 // tests must never touch the real /srv/extra.
 func testConfig() config.Config {
 	c := config.Defaults()
-	c.MoodleMirror = ""
+	c.GitCacheDir = ""
 
 	return c
 }

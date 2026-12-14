@@ -164,7 +164,7 @@ func (c *Client) SetRemote(ctx context.Context, dir string, name string, want st
 	return nil
 }
 
-// CloneBare clones a bare repository, used for the local Moodle mirror.
+// CloneBare clones a bare repository, used for the git cache.
 func (c *Client) CloneBare(ctx context.Context, raw string, dir string) error {
 	return c.run(ctx, "", "clone", "--bare", raw, dir)
 }

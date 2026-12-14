@@ -22,7 +22,7 @@ Moodle (and, longer term, general Moodle development).
 | `/srv/extra/mdl-plugins` | plugin metadata YAML (separate repo) — the default `--plugins-dir` |
 | `/srv/extra/mdl-recipes` | public recipe YAML (separate repo) — the default `--recipes-dir`   |
 | `/srv/extra/dev-recipes` | private recipe YAML (separate repo) — may not be present           |
-| `/srv/extra/moodle.git`  | local Moodle mirror, created and refreshed by `clone`, never pruned |
+| `/srv/extra/gitcache`    | git cache: bare Moodle and MuTMS plugin repos, filled by `mudev git cache`, never pruned |
 
 `/srv/extra` is mudev's catalogue location in every environment, not an mpd path; `mdl-demo`
 creates it too. The catalogues stay siblings, so a recipe's relative path to the plugin
@@ -43,10 +43,12 @@ have no Go; they get `/opt/mudev` bind-mounted read-only. CI uses the static bin
 |---------------------------|-----------------|--------------------------|
 | `MUDEV_PLUGINS_DIRECTORY` | `--plugins-dir` | `/srv/extra/mdl-plugins` |
 | `MUDEV_RECIPES_DIRECTORY` | `--recipes-dir` | `/srv/extra/mdl-recipes` |
+| `MUDEV_GIT_CACHE_DIRECTORY` | `--git-cache-dir` | `/srv/extra/gitcache` |
 
-- `MUDEV_MOODLE_MIRROR=0` stops `clone` creating, refreshing and using `/srv/extra/moodle.git`
-  (`internal/workspace/mirror.go`). Core checkouts link to the mirror through
-  `.git/objects/info/alternates` permanently, so the mirror must never lose objects.
+- `MUDEV_GIT_CACHE_DIRECTORY` / `--git-cache-dir` (default `/srv/extra/gitcache`, empty turns it
+  off) is the git cache (`internal/workspace/gitcache.go`). Only `mudev git cache` writes it;
+  new checkouts link to it through `.git/objects/info/alternates` permanently, so it must never
+  lose objects. mudev never creates the directory; `mpd --vm-setup` does.
 - Directory values may be relative; they are made absolute at startup.
 - Relative paths *inside* a YAML file are anchored to that file's directory.
 - **No git authentication configuration, and adding some would be a regression.** A recipe

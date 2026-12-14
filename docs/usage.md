@@ -12,6 +12,7 @@ workspace workflow.
 | `fetch`                         | every remote of every checkout, in the recipe's order             |
 | `pull`                          | `git pull --ff-only` everywhere; stops at a divergence            |
 | `push`                          | push plugins to origin — never core, only on the recorded branch  |
+| `git cache [<mirror-url>]`      | create or refresh the git cache that new checkouts borrow from    |
 | `git set <key> <value>`         | set a git config value in every repository below this directory   |
 | `recipe init`                   | reconstruct `.mudev.json` from the checkouts already in the tree  |
 | `recipe update <relpath>`       | fold one checkout's current state into `.mudev.json`              |
@@ -28,15 +29,13 @@ workspace workflow.
 With the standard `mpd` layout, mudev finds `/srv/extra/mdl-plugins` and
 `/srv/extra/mdl-recipes` automatically.
 
-There are two settings, and each resolves **flag > environment > built-in default**.
+There are three settings, and each resolves **flag > environment > built-in default**.
 
-| Environment               | Flag            | Default                  | What             |
-|---------------------------|-----------------|--------------------------|------------------|
-| `MUDEV_PLUGINS_DIRECTORY` | `--plugins-dir` | `/srv/extra/mdl-plugins` | plugin catalogue |
-| `MUDEV_RECIPES_DIRECTORY` | `--recipes-dir` | `/srv/extra/mdl-recipes` | recipe catalogue |
-
-`MUDEV_MOODLE_MIRROR=0` stops mudev creating, refreshing and using the local Moodle mirror
-(see [The local Moodle mirror](#the-local-moodle-mirror)).
+| Environment                 | Flag              | Default                  | What                                     |
+|-----------------------------|-------------------|--------------------------|------------------------------------------|
+| `MUDEV_PLUGINS_DIRECTORY`   | `--plugins-dir`   | `/srv/extra/mdl-plugins` | plugin catalogue                         |
+| `MUDEV_RECIPES_DIRECTORY`   | `--recipes-dir`   | `/srv/extra/mdl-recipes` | recipe catalogue                         |
+| `MUDEV_GIT_CACHE_DIRECTORY` | `--git-cache-dir` | `/srv/extra/gitcache`    | [git cache](#the-git-cache), empty turns it off |
 
 **There is no git authentication configuration, deliberately.** A recipe names the URL it means
 — `git@github.com:…` for a checkout you push from, `https://…` for one you only read — and mudev
@@ -68,25 +67,33 @@ For a MuTMS release, clone the `release` edition (`mudev clone mutms/release/5.2
 one repository at a release tag, with every plugin already merged in, so you get a single
 checkout instead of one per plugin.
 
-### The local Moodle mirror
+### The git cache
 
-Every Moodle core checkout borrows objects from the local mirror `/srv/extra/moodle.git`
-(`.git/objects/info/alternates`, the link `git clone --reference` creates), so a new workspace
-downloads and stores only what upstream Moodle does not have — a few MB instead of 1 GB of history
-each.
+The git cache `/srv/extra/gitcache` holds bare repositories of Moodle and of every MuTMS plugin.
+Every new checkout borrows objects from it (`.git/objects/info/alternates`, the link
+`git clone --reference` creates), so a new workspace downloads and stores only what the cache
+does not have — a few MB instead of 1 GB of Moodle history each.
 
-- When it is missing and `/srv/extra` is writable, `clone` creates it from
-  `https://github.com/moodle/moodle.git`. That first clone takes as long as a normal one.
-- When it is writable, every `clone` refreshes it with a quick fetch first.
-- A read-only mirror, for example one baked into a container image, is used as it is.
-- Without `/srv/extra`, or with a read-only one and no mirror, `clone` works as before.
-- `MUDEV_MOODLE_MIRROR=0` turns all of this off.
+Fill it once on a new machine, and run the same command again to refresh it:
 
-Workspaces depend on the mirror permanently, so **it must never lose objects**: mudev fetches it
-without `--prune` and sets `gc.pruneExpire=never`. You may create or update it by hand, for
-example from a mirror on your network (`git clone --bare git@git.example.org:moodle/moodle.git
-/srv/extra/moodle.git`), but never prune it, and delete it only together with every workspace
-that uses it.
+```sh
+mudev git cache                            # from GitHub
+mudev git cache https://git.example.org/   # from a mirror with the same owner/repo names
+mudev git cache git@git.example.org        # the same mirror over ssh
+```
+
+- It caches `moodle/moodle` and the `origin` of every `mutms/*.yaml` in the plugin catalogue
+  that is on github.com, at `<host>/<owner>/<repo>.git`.
+- The directory must exist; mudev does not create it. `mpd --vm-setup` does.
+- Moodle core always uses the Moodle cache, also when its origin is the MuTMS repository.
+  A plugin uses the cache of its `origin`, whether the recipe spells it `https://` or `git@`.
+- `clone` and `recipe add` only read the cache, they never refresh it. A read-only cache, for
+  example one baked into a container image, works as it is.
+- Without a cache, or for a repository that is not in it, `clone` works as before.
+
+Workspaces depend on the cache permanently, so **it must never lose objects**: mudev fetches
+without `--prune` and sets `gc.pruneExpire=never`. Never prune it, and delete it only together
+with every workspace that uses it.
 
 ## Daily driver
 

@@ -27,9 +27,8 @@ const (
 	EnvPluginsDir = "MUDEV_PLUGINS_DIRECTORY"
 	EnvRecipesDir = "MUDEV_RECIPES_DIRECTORY"
 
-	// EnvMoodleMirror set to 0 stops mudev creating, refreshing and using
-	// the local Moodle mirror.
-	EnvMoodleMirror = "MUDEV_MOODLE_MIRROR"
+	// EnvGitCacheDir set to an empty value stops mudev using the git cache.
+	EnvGitCacheDir = "MUDEV_GIT_CACHE_DIRECTORY"
 )
 
 // Built-in defaults — mudev's canonical catalogue layout, in any environment.
@@ -52,14 +51,10 @@ const (
 	DefaultRecipesDir = "/srv/extra/mdl-recipes"
 )
 
-// The local Moodle mirror: a bare repository that every Moodle core checkout
-// borrows objects from, so a new workspace downloads only what upstream Moodle
-// does not have. It is created when /srv/extra is writable and never loses
-// objects, workspaces keep depending on it.
-const (
-	DefaultMoodleMirror = "/srv/extra/moodle.git"
-	MoodleUpstream      = "https://github.com/moodle/moodle.git"
-)
+// The git cache: bare repositories that new checkouts borrow objects from.
+// `mudev git cache` fills it; clone only reads it. Workspaces keep depending
+// on it, so it must never lose objects.
+const DefaultGitCacheDir = "/srv/extra/gitcache"
 
 // LiveRecipeFile is the name of the single mudev-managed state file written at
 // the root of a workspace (the "live recipe").
@@ -75,20 +70,16 @@ type Config struct {
 	// (<RecipesDir>/<vendor>/<stream>/<version>.yaml).
 	RecipesDir string
 
-	// MoodleMirror is the path of the local Moodle mirror, empty when disabled.
-	MoodleMirror string
-
-	// MoodleUpstream is where a missing mirror is cloned from.
-	MoodleUpstream string
+	// GitCacheDir is the git cache directory, empty when disabled.
+	GitCacheDir string
 }
 
 // Defaults returns the built-in configuration, before env vars and flags.
 func Defaults() Config {
 	return Config{
-		PluginsDir:     DefaultPluginsDir,
-		RecipesDir:     DefaultRecipesDir,
-		MoodleMirror:   DefaultMoodleMirror,
-		MoodleUpstream: MoodleUpstream,
+		PluginsDir:  DefaultPluginsDir,
+		RecipesDir:  DefaultRecipesDir,
+		GitCacheDir: DefaultGitCacheDir,
 	}
 }
 
@@ -104,8 +95,8 @@ func ApplyEnv(c *Config) error {
 		c.RecipesDir = v
 	}
 
-	if v, ok := os.LookupEnv(EnvMoodleMirror); ok && v == "0" {
-		c.MoodleMirror = ""
+	if v, ok := os.LookupEnv(EnvGitCacheDir); ok {
+		c.GitCacheDir = v
 	}
 
 	return nil
@@ -122,6 +113,12 @@ func (c *Config) Resolve() error {
 
 	if c.RecipesDir, err = filepath.Abs(c.RecipesDir); err != nil {
 		return fmt.Errorf("recipes directory: %w", err)
+	}
+
+	if c.GitCacheDir != "" {
+		if c.GitCacheDir, err = filepath.Abs(c.GitCacheDir); err != nil {
+			return fmt.Errorf("git cache directory: %w", err)
+		}
 	}
 
 	return nil

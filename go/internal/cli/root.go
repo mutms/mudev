@@ -47,6 +47,7 @@ func newRootCmd(version string) *cobra.Command {
 	flags := cmd.PersistentFlags()
 	flags.String("plugins-dir", config.DefaultPluginsDir, "plugin catalogue directory ("+config.EnvPluginsDir+")")
 	flags.String("recipes-dir", config.DefaultRecipesDir, "recipe catalogue directory ("+config.EnvRecipesDir+")")
+	flags.String("git-cache-dir", config.DefaultGitCacheDir, "git cache directory, empty disables it ("+config.EnvGitCacheDir+")")
 
 	cmd.AddCommand(newCloneCmd(s))
 	cmd.AddCommand(newListCmd(s))
@@ -87,6 +88,15 @@ func (s *settings) resolve(cmd *cobra.Command) error {
 		}
 
 		s.cfg.RecipesDir = value
+	}
+
+	if flags.Changed("git-cache-dir") {
+		value, err := flags.GetString("git-cache-dir")
+		if err != nil {
+			return err
+		}
+
+		s.cfg.GitCacheDir = value
 	}
 
 	return s.cfg.Resolve()

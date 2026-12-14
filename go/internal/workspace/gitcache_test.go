@@ -158,6 +158,10 @@ func TestCacheCreatesRepos(t *testing.T) {
 			t.Fatalf("%s was not created:\n%s", repo, out)
 		}
 
+		if info, err := os.Stat(repo); err != nil || info.Mode().Perm()&0o055 != 0o055 {
+			t.Errorf("%s is not readable by other users: %v", repo, info.Mode())
+		}
+
 		if got := strings.TrimSpace(gitOut(t, repo, "config", "gc.pruneExpire")); got != "never" {
 			t.Errorf("%s: gc.pruneExpire = %q, want never", key, got)
 		}

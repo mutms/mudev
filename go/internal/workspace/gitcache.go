@@ -235,6 +235,13 @@ func (c *cloner) cacheRepo(ctx context.Context, path string, src string) error {
 		return err
 	}
 
+	// MkdirTemp makes it 0700; other users, such as a web server, must read the cache.
+	if err := os.Chmod(tmp, 0o755); err != nil {
+		_ = os.RemoveAll(tmp)
+
+		return err
+	}
+
 	if err := c.client.CloneBare(ctx, src, tmp); err != nil {
 		_ = os.RemoveAll(tmp)
 

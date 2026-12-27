@@ -189,13 +189,13 @@ Then:
    `mdlbranch` (tracked from `origin`). For a branch ref, create the local branch (`localbranch`,
    default = the remote branch name); a tag/commit is checked out detached.
 4. Resolve each plugin's install `relpath` (`strippublic` strips `public/` when set).
-5. Install each plugin at `<resolved-relpath>` (under the workspace directory) at the resolved ref, **processed sorted by
-   `relpath` (ancestors first)** so a subplugin lands inside its already-present parent
-   (`…/certificate` before `…/certificate/element/muprog`). The recipe's list order is for
-   humans (release grouping); it is **not** the assembly order.
+5. Install each plugin at `<resolved-relpath>` (under the workspace directory) at the resolved ref, **processed in the
+   recipe's list order**, except that a containing plugin is moved ahead so a subplugin lands
+   inside its already-present parent (`…/certificate` before `…/certificate/element/muprog`).
 6. Write `./.mudev.json`: the resolved recipe with **every plugin definition flattened
    inline** (full catalogue merge — relpath/requirements/etc. — with `source` narrowed to the resolved
-   `git` kind and `source.git.ref` set to the checked-out ref, plus `extra`), so it carries no
+   `git` kind and `source.git.ref` set to the checked-out ref, plus `extra`), in the recipe's
+   order, so it carries no
    `catalog` and needs no plugins directory thereafter.
 
 ## Init flow (`mudev recipe init`) — reconstructing the live recipe from a tree

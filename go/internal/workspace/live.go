@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/mutms/mudev/go/internal/config"
 	"github.com/mutms/mudev/go/internal/schema"
@@ -85,7 +86,7 @@ func (l *Live) Plugin(name string) (map[string]any, bool) {
 }
 
 // SetPlugin records an entry, replacing an earlier record of the same plugin.
-// New entries append, so the file keeps the order the tree was assembled in.
+// New entries append; see Reorder.
 func (l *Live) SetPlugin(entry map[string]any) {
 	name := entry["name"]
 
@@ -98,6 +99,31 @@ func (l *Live) SetPlugin(entry map[string]any) {
 	}
 
 	l.Plugins = append(l.Plugins, entry)
+}
+
+// Reorder sorts the entries into the order of names. Entries not named keep
+// their relative order behind the named ones.
+//
+// The order matters: push, fetch and pull visit plugins in it, so a recipe
+// can list dependencies ahead of the plugins that need them.
+func (l *Live) Reorder(names []string) {
+	rank := make(map[any]int, len(names))
+
+	for i, name := range names {
+		rank[name] = i
+	}
+
+	position := func(entry map[string]any) int {
+		if i, ok := rank[entry["name"]]; ok {
+			return i
+		}
+
+		return len(names)
+	}
+
+	slices.SortStableFunc(l.Plugins, func(a, b map[string]any) int {
+		return position(a) - position(b)
+	})
 }
 
 // RemovePlugin drops an entry, reporting whether it was recorded at all.

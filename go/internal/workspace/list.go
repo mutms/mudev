@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/mutms/mudev/go/internal/config"
@@ -104,6 +105,10 @@ func List(ctx context.Context, opts ListOptions) ([]Repo, error) {
 		return nil, err
 	}
 
+	// A listing is for reading, so it is alphabetical rather than in the
+	// recipe's order.
+	sortRepos(ws.Repos)
+
 	client := git.New(opts.Config)
 
 	for i := range ws.Repos {
@@ -130,7 +135,8 @@ type Workspace struct {
 	// Root is the absolute path of the workspace directory.
 	Root string
 
-	// Repos are its checkouts, core first and then by path.
+	// Repos are its checkouts: core first, then the plugins in the live
+	// recipe's order, then the unrecorded ones by path.
 	Repos []Repo
 }
 
@@ -150,7 +156,7 @@ func Enumerate(dir string) (*Workspace, error) {
 		return nil, err
 	}
 
-	recorded, err := recordedRepos(root)
+	recorded, order, err := recordedRepos(root)
 	if err != nil {
 		return nil, err
 	}
@@ -161,15 +167,28 @@ func Enumerate(dir string) (*Workspace, error) {
 	}
 
 	// Anything on disk that the recipe does not know about is unmanaged.
+	var unmanaged []string
+
 	for _, path := range found {
 		if _, ok := recorded[path]; !ok {
 			recorded[path] = &Repo{Path: path, Core: path == CoreDir}
+			unmanaged = append(unmanaged, path)
 		}
+	}
+
+	sort.Strings(unmanaged)
+	order = append(order, unmanaged...)
+
+	// Core leads, wherever it came from.
+	if i := slices.Index(order, CoreDir); i > 0 {
+		order = slices.Insert(slices.Delete(order, i, i+1), 0, CoreDir)
 	}
 
 	repos := make([]Repo, 0, len(recorded))
 
-	for path, repo := range recorded {
+	for _, path := range order {
+		repo := recorded[path]
+
 		// An unmanaged path can only come from the walk, so a recorded entry
 		// that is not on disk is the only way to be missing.
 		repo.Missing = repo.Managed && !contains(found, path)
@@ -177,32 +196,31 @@ func Enumerate(dir string) (*Workspace, error) {
 		repos = append(repos, *repo)
 	}
 
-	sortRepos(repos)
-
 	return &Workspace{Root: root, Repos: repos}, nil
 }
 
 // recordedRepos reads the live recipe and maps each entry onto the path it
-// occupies in the tree.
+// occupies in the tree. The second result is those paths, core first and then
+// in the live recipe's order.
 //
 // A workspace with no live recipe is not an error: the listing still reports
 // whatever checkouts are there, all of them unmanaged.
-func recordedRepos(root string) (map[string]*Repo, error) {
+func recordedRepos(root string) (map[string]*Repo, []string, error) {
 	repos := map[string]*Repo{}
 
 	path := LivePath(root)
 
 	if _, err := os.Stat(path); err != nil {
 		if os.IsNotExist(err) {
-			return repos, nil
+			return repos, nil, nil
 		}
 
-		return nil, err
+		return nil, nil, err
 	}
 
 	live, err := recipe.Load(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	core := &Repo{Path: CoreDir, Core: true, Managed: true}
@@ -214,13 +232,14 @@ func recordedRepos(root string) (map[string]*Repo, error) {
 	}
 
 	repos[CoreDir] = core
+	order := []string{CoreDir}
 
 	for i := range live.Plugins {
 		entry := live.Plugins[i]
 
 		relpath, err := moodle.PluginPath(entry.Relpath, live.Base.Strippublic)
 		if err != nil {
-			return nil, fmt.Errorf("plugin %s: %w", entry.Name, err)
+			return nil, nil, fmt.Errorf("plugin %s: %w", entry.Name, err)
 		}
 
 		repo := &Repo{
@@ -236,10 +255,14 @@ func recordedRepos(root string) (map[string]*Repo, error) {
 			repo.RecordedRemoteBranch = branchOf(entry.Ref(), entry.Source.Git.Remotes)
 		}
 
+		if _, ok := repos[relpath]; !ok {
+			order = append(order, relpath)
+		}
+
 		repos[relpath] = repo
 	}
 
-	return repos, nil
+	return repos, order, nil
 }
 
 // recordedBranch works out which local branch a recorded ref implies, so a

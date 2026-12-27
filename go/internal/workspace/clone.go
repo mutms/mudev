@@ -445,8 +445,20 @@ func (c *cloner) assemblePlugin(ctx context.Context, p resolvedPlugin) error {
 	}
 
 	c.live.SetPlugin(p.Definition)
+	c.live.Reorder(c.recipeNames())
 
 	return c.live.Save(c.root)
+}
+
+// recipeNames lists the recipe's plugins in the order it names them.
+func (c *cloner) recipeNames() []string {
+	names := make([]string, 0, len(c.recipe.Plugins))
+
+	for _, entry := range c.recipe.Plugins {
+		names = append(names, entry.Name)
+	}
+
+	return names
 }
 
 // setRemotes configures every remote the entry names — not just the one code

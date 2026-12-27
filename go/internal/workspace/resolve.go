@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -50,9 +51,9 @@ type resolvedPlugin struct {
 // resolvePlugins turns the recipe's entries into install-ready descriptions,
 // sorted into assembly order.
 //
-// The recipe's own order is for humans (it groups plugins by release); the
-// assembly order is by path, ancestors first, so that a subplugin lands inside
-// a parent plugin that is already there.
+// That is the recipe's own order, except that a plugin containing others is
+// moved ahead of them, so that a subplugin lands inside a parent plugin that is
+// already there.
 func (c *cloner) resolvePlugins() ([]resolvedPlugin, error) {
 	resolved := make([]resolvedPlugin, 0, len(c.recipe.Plugins))
 
@@ -67,11 +68,40 @@ func (c *cloner) resolvePlugins() ([]resolvedPlugin, error) {
 		resolved = append(resolved, p)
 	}
 
-	sort.SliceStable(resolved, func(i, j int) bool {
-		return resolved[i].Path < resolved[j].Path
+	return ancestorsFirst(resolved), nil
+}
+
+// ancestorsFirst keeps the given order, but emits every plugin that contains
+// another one before the plugin inside it.
+func ancestorsFirst(plugins []resolvedPlugin) []resolvedPlugin {
+	// Path order puts an outer ancestor before an inner one.
+	byPath := slices.Clone(plugins)
+
+	sort.SliceStable(byPath, func(i, j int) bool {
+		return byPath[i].Path < byPath[j].Path
 	})
 
-	return resolved, nil
+	ordered := make([]resolvedPlugin, 0, len(plugins))
+	emitted := map[string]bool{}
+
+	emit := func(p resolvedPlugin) {
+		if !emitted[p.Path] {
+			emitted[p.Path] = true
+			ordered = append(ordered, p)
+		}
+	}
+
+	for _, plugin := range plugins {
+		for _, other := range byPath {
+			if strings.HasPrefix(plugin.Path, other.Path+"/") {
+				emit(other)
+			}
+		}
+
+		emit(plugin)
+	}
+
+	return ordered
 }
 
 // resolvePlugin flattens one entry against the catalogue and decides its ref.

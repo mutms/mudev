@@ -114,6 +114,9 @@ entries on the decoded `Raw` maps, so fields mudev does not model survive into t
 - **Assembly is idempotent.** Every step checks whether it is done, so an interrupted `clone`
   resumes by re-running it. The live recipe is written incrementally (temp file + rename), so an
   interruption leaves an accurate partial record. A workspace from a *different* recipe is refused.
+- **Recipe order is meaningful.** `.mudev.json` keeps it, and `fetch`, `pull` and `push` follow it
+  so dependencies can be listed (and pushed) first. Only `list` and `status` sort by path.
+  Assembly differs in one way: a containing plugin goes before its subplugins.
 - **Never `git clone`.** Core and plugins use init → remotes → fetch → checkout of exactly the
   recipe's ref. `git clone -b` fails on a commit pin, refuses core's non-empty directory, and
   leaves a stray default branch.

@@ -26,6 +26,10 @@ type FanOptions struct {
 	// Out receives mudev's own lines. git writes to the terminal itself, so
 	// its output appears under each header as it happens.
 	Out io.Writer
+
+	// alphabetical visits the checkouts by path instead of in the live
+	// recipe's order, for output that is only read.
+	alphabetical bool
 }
 
 // Fetch updates every checkout in the workspace, from every remote it has.
@@ -109,6 +113,10 @@ func fanOutFiltered(ctx context.Context, opts FanOptions, filter fanFilter, acti
 		return err
 	}
 
+	if opts.alphabetical {
+		sortRepos(ws.Repos)
+	}
+
 	out := newOutput(opts.Out)
 
 	var worked, skipped int
@@ -188,6 +196,8 @@ func Status(ctx context.Context, opts FanOptions, all bool, args []string) error
 	// The filter already asks git for each checkout's state; remember it so the
 	// action can explain a header that git's own output leaves bare.
 	seen := map[string]git.Status{}
+
+	opts.alphabetical = true
 
 	return fanOutFiltered(ctx, opts,
 		func(ws *Workspace, dir string, repo Repo) (bool, error) {

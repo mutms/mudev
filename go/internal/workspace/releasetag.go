@@ -124,7 +124,7 @@ func consistent(plugins []taggedPlugin, out output) int {
 			problems++
 
 			out.printf("%s", header(p.repo.Path))
-			out.stepf("error: release %s, version %s, but %s has release %s, version %s",
+			out.stepf("%s release %s, version %s, but %s has release %s, version %s", out.paint(red, "error:"),
 				p.release, p.version, first.repo.Path, first.release, first.version)
 		}
 	}
@@ -176,7 +176,7 @@ func ReleaseTag(ctx context.Context, opts ReleaseTagOptions) error {
 		if err != nil {
 			problems++
 
-			out.stepf("error: %v", err)
+			out.stepf("%s %v", out.paint(red, "error:"), err)
 
 			continue
 		}
@@ -199,7 +199,8 @@ func ReleaseTag(ctx context.Context, opts ReleaseTagOptions) error {
 			problems++
 
 			out.printf("%s", header(p.repo.Path))
-			out.stepf("error: depends on %s %s, expected %s", dependency.Component, dependency.From, p.version)
+			out.stepf("%s depends on %s %s, expected %s",
+				out.paint(red, "error:"), dependency.Component, dependency.From, p.version)
 		}
 	}
 
@@ -209,7 +210,7 @@ func ReleaseTag(ctx context.Context, opts ReleaseTagOptions) error {
 
 	tag := plugins[0].release
 
-	out.printf("Found tag: %s (version %s) for %d plugin(s)", tag, plugins[0].version, len(plugins))
+	out.printf("Found tag: %s (version %s) for %d plugin(s)", out.paint(red, tag), plugins[0].version, len(plugins))
 
 	if err := confirm(opts.In, out, "tag", "tag"); err != nil {
 		return err
@@ -219,7 +220,7 @@ func ReleaseTag(ctx context.Context, opts ReleaseTagOptions) error {
 		out.printf("%s", header(p.repo.Path))
 
 		if p.done {
-			out.stepf("%s (already tagged)", tag)
+			out.stepf("%s (already tagged)", out.paint(blue, tag))
 
 			continue
 		}
@@ -228,7 +229,7 @@ func ReleaseTag(ctx context.Context, opts ReleaseTagOptions) error {
 			return fmt.Errorf("%s: %w", p.repo.Path, err)
 		}
 
-		out.stepf("%s", tag)
+		out.stepf("%s", out.paint(green, tag))
 	}
 
 	return nil
@@ -304,7 +305,7 @@ func ReleaseTagPush(ctx context.Context, opts ReleaseTagOptions) error {
 		if err != nil {
 			problems++
 
-			out.stepf("error: %v", err)
+			out.stepf("%s %v", out.paint(red, "error:"), err)
 
 			continue
 		}
@@ -320,7 +321,7 @@ func ReleaseTagPush(ctx context.Context, opts ReleaseTagOptions) error {
 
 	tag := plugins[0].release
 
-	out.printf("Found tag: %s (version %s) in %d plugin(s)", tag, plugins[0].version, len(plugins))
+	out.printf("Found tag: %s (version %s) in %d plugin(s)", out.paint(red, tag), plugins[0].version, len(plugins))
 
 	if err := confirm(opts.In, out, "push", "push tags to origin"); err != nil {
 		return err

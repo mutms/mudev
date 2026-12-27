@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 
 	"github.com/mutms/mudev/go/internal/config"
 	"github.com/mutms/mudev/go/internal/git"
@@ -28,13 +29,18 @@ type stablePush struct {
 	dir    string
 	commit string
 
+	// branch is the stable branch being pushed to.
+	branch string
+
 	// from is the stable branch's commit on origin; empty when origin does not
 	// have the branch yet, as far as this checkout knows.
 	from string
 }
 
 // ReleasePush pushes MOODLE_XXX_DEV to MOODLE_XXX_STABLE on origin in every
-// release-managed plugin of the workspace, in the live recipe's order.
+// release-managed plugin of the workspace, in the live recipe's order. Moodle
+// core goes first when its recorded branch is a development one, such as
+// patch/mutenancy/MOODLE_503_DEV, which is pushed to the matching STABLE.
 //
 // Every plugin is checked before anything is pushed: it must be on the
 // development branch, clean, level with that branch on origin, and origin's
@@ -70,7 +76,19 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 	)
 
 	for _, repo := range ws.Repos {
-		if repo.Core || repo.Release != flavour {
+		// The branches this repository publishes from and to.
+		from, to := dev, stable
+
+		switch {
+		case repo.Core:
+			prefix, isDev := strings.CutSuffix(repo.RecordedBranch, dev)
+			if !isDev {
+				continue
+			}
+
+			from, to = repo.RecordedBranch, prefix+stable
+
+		case repo.Release != flavour:
 			continue
 		}
 
@@ -78,23 +96,23 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 
 		out.printf("%s", header(repo.Path))
 
-		push, err := checkStablePush(ctx, client, root, repo, dev, stable)
+		push, err := checkStablePush(ctx, client, root, repo, from, to)
 
 		switch {
 		case err != nil:
 			problems++
 
-			out.stepf("error: %v", err)
+			out.stepf("%s %v", out.paint(red, "error:"), err)
 
 		case push == nil:
 			done++
 
-			out.stepf("%s is already up to date", stable)
+			out.stepf("%s is already up to date", out.paint(blue, to))
 
 		default:
 			pushes = append(pushes, *push)
 
-			out.stepf("ready")
+			out.stepf("%s", out.paint(green, "ready"))
 		}
 	}
 
@@ -103,23 +121,23 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 	}
 
 	if problems > 0 {
-		return fmt.Errorf("%d of %d plugin(s) not ready for release, nothing was pushed", problems, checked)
+		return fmt.Errorf("%d of %d repositories not ready for release, nothing was pushed", problems, checked)
 	}
 
 	for i, push := range pushes {
 		out.printf("%s", header(push.repo.Path))
 
 		if push.from == "" {
-			out.stepf("new branch %s", stable)
+			out.stepf("new branch %s", out.paint(green, push.branch))
 		}
 
-		if err := client.PushCommit(ctx, push.dir, pushRemote, push.commit, stable); err != nil {
-			return fmt.Errorf("%s: %w (%d of %d plugin(s) were pushed before this one)",
+		if err := client.PushCommit(ctx, push.dir, pushRemote, push.commit, push.branch); err != nil {
+			return fmt.Errorf("%s: %w (%d of %d repositories were pushed before this one)",
 				push.repo.Path, err, i, len(pushes))
 		}
 	}
 
-	out.printf("%s pushed in %d plugin(s), %d already up to date", stable, len(pushes), done)
+	out.printf("%s pushed in %d repositories, %d already up to date", stable, len(pushes), done)
 
 	return nil
 }
@@ -188,5 +206,5 @@ func checkStablePush(ctx context.Context, client *git.Client, root string, repo 
 		return nil, fmt.Errorf("%s/%s has commits that are not in %s, merge them first", pushRemote, stable, dev)
 	}
 
-	return &stablePush{repo: repo, dir: dir, commit: head, from: from}, nil
+	return &stablePush{repo: repo, dir: dir, commit: head, branch: stable, from: from}, nil
 }

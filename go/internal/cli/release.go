@@ -40,7 +40,8 @@ func newReleasePushCmd(s *settings) *cobra.Command {
 		Use:   "push",
 		Short: "Push the development branches to the stable ones on origin",
 		Long: "Push MOODLE_XXX_DEV to MOODLE_XXX_STABLE on origin in every release-managed\n" +
-			"plugin of the current workspace, in the live recipe's order.\n\n" +
+			"plugin of the current workspace, in the live recipe's order. Moodle core goes\n" +
+			"first when it is on a development branch, such as patch/x/MOODLE_XXX_DEV.\n\n" +
 			"All plugins are checked first: each must be on MOODLE_XXX_DEV, have no\n" +
 			"uncommitted changes, be level with origin, and origin's stable branch must be\n" +
 			"able to fast-forward. Nothing is fetched: origin is as last seen by the\n" +

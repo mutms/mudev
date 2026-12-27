@@ -348,7 +348,8 @@ mudev release push
 ```
 
 For every release-managed plugin, `release push` pushes `MOODLE_XXX_DEV` to `MOODLE_XXX_STABLE` on
-`origin`, in the order `.mudev.json` records. It checks all of them first: each must be on the
+`origin`, in the order `.mudev.json` records. Moodle core goes first when its recorded branch ends
+in `MOODLE_XXX_DEV`: `patch/mutenancy/MOODLE_503_DEV` is pushed to `patch/mutenancy/MOODLE_503_STABLE`. It checks all of them first: each must be on the
 development branch, clean, level with `origin`, and `origin`'s stable branch must be able to
 fast-forward. Nothing is fetched: `origin` is as the checkout last saw it, so fetch first if others
 push too. Any failure is listed and nothing is pushed. A missing stable branch is created.

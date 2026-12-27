@@ -40,3 +40,27 @@ func (o output) stepf(format string, args ...any) {
 func (o output) warnf(format string, args ...any) {
 	_, _ = fmt.Fprintf(o.w, "warning: "+format+"\n", args...)
 }
+
+// The colours of the old release tool: green for what is being changed, blue
+// for what already is as wanted, red for the release tag and for errors.
+const (
+	red   = "31"
+	green = "32"
+	blue  = "34"
+)
+
+// paint colours text for a terminal. Anything else (a pipe, a CI log) and a
+// set NO_COLOR get it plain.
+func (o output) paint(colour string, text string) string {
+	file, ok := o.w.(*os.File)
+	if !ok || os.Getenv("NO_COLOR") != "" {
+		return text
+	}
+
+	info, err := file.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return text
+	}
+
+	return "\033[" + colour + "m" + text + "\033[0m"
+}

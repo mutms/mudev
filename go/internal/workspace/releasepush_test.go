@@ -118,3 +118,32 @@ func TestReleasePushPushesNothingWhenOnePluginIsNotReady(t *testing.T) {
 	}
 
 }
+
+func TestReleasePushPublishesAPatchedCore(t *testing.T) {
+	root := releasePushFixture(t)
+
+	const dev = "patch/mutenancy/MOODLE_503_DEV"
+
+	runGit(t, root, "switch", "--quiet", "--create", dev)
+	runGit(t, root, "push", "--quiet", "origin", dev)
+
+	live, err := LoadLive(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sourceGitOf(t, live.Base)["ref"] = "origin/" + dev
+	live.Base["localbranch"] = dev
+
+	if err := live.Save(root); err != nil {
+		t.Fatal(err)
+	}
+
+	if out, err := releasePushIn(root); err != nil {
+		t.Fatalf("ReleasePush: %v\n%s", err, out)
+	}
+
+	if gitOut(t, root, "ls-remote", "--heads", "origin", "patch/mutenancy/MOODLE_503_STABLE") == "" {
+		t.Error("core stable branch not pushed")
+	}
+}

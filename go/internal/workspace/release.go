@@ -128,16 +128,16 @@ func SetVersion(ctx context.Context, opts SetVersionOptions) error {
 		out.printf("%s", header(plan.repo.Path))
 
 		if plan.from != version {
-			out.stepf("version %s → %s", plan.from, version)
+			out.stepf("version %s → %s", plan.from, out.paint(green, version))
 		}
 
 		for _, dependency := range plan.dependencies {
-			out.stepf("dependency %s %s → %s", dependency.Component, dependency.From, dependency.To)
+			out.stepf("dependency %s %s → %s", dependency.Component, dependency.From, out.paint(green, dependency.To))
 		}
 	}
 
 	if unchanged > 0 {
-		out.printf("%d plugin(s) already at %s", unchanged, version)
+		out.printf("%d plugin(s) already at %s", unchanged, out.paint(blue, version))
 	}
 
 	out.printf("version %s set in %d plugin(s); review and commit the changes", version, len(plans)-unchanged)

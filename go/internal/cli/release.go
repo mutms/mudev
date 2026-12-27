@@ -43,8 +43,9 @@ func newReleasePushCmd(s *settings) *cobra.Command {
 			"plugin of the current workspace, in the live recipe's order.\n\n" +
 			"All plugins are checked first: each must be on MOODLE_XXX_DEV, have no\n" +
 			"uncommitted changes, be level with origin, and origin's stable branch must be\n" +
-			"able to fast-forward. If any plugin fails, the problems are listed and nothing\n" +
-			"is pushed. A missing stable branch is created. Nothing is forced.",
+			"able to fast-forward. Nothing is fetched: origin is as last seen by the\n" +
+			"checkout. If any plugin fails, the problems are listed and nothing is pushed.\n" +
+			"A missing stable branch is created. Nothing is forced.",
 		Args: cobra.NoArgs,
 
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -69,9 +70,10 @@ func newReleaseTagCmd(s *settings) *cobra.Command {
 		Short: "Tag the release in every release-managed plugin",
 		Long: "Tag every release-managed plugin of the current workspace with its\n" +
 			"$plugin->release, e.g. v5.3.2.01.\n\n" +
-			"All plugins must first be on MOODLE_XXX_DEV, clean and level with origin, and\n" +
-			"declare the same $plugin->release and $plugin->version, with dependencies on each\n" +
-			"other at that version. Type 'tag' to confirm. Tags stay local until tag_push.",
+			"All checkouts must first be on MOODLE_XXX_DEV and clean, and declare the same\n" +
+			"$plugin->release and $plugin->version, with dependencies on each other at that\n" +
+			"version. Type 'tag' to confirm. Origin is not contacted: tags stay local until\n" +
+			"tag_push.",
 		Args: cobra.NoArgs,
 
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -96,9 +98,9 @@ func newReleaseTagPushCmd(s *settings) *cobra.Command {
 		Use:   "tag_push",
 		Short: "Push the release tag of every release-managed plugin to origin",
 		Long: "Push the release tag made by `mudev release tag` to origin, in the live recipe's\n" +
-			"order. The tag is the plugins' $plugin->release. Every plugin must have it, on a\n" +
-			"commit that is on origin's development branch and declares that release and one\n" +
-			"common version. Type 'push' to confirm.",
+			"order. The tag is the plugins' $plugin->release. Every plugin must have it locally,\n" +
+			"on a commit that declares that release and one common version. Type 'push' to\n" +
+			"confirm.",
 		Args: cobra.NoArgs,
 
 		RunE: func(cmd *cobra.Command, args []string) error {

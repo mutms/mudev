@@ -150,8 +150,8 @@ func confirm(in io.Reader, out output, word, what string) error {
 
 // ReleaseTag tags every release-managed plugin with its $plugin->release.
 //
-// All plugins must be ready to release and declare one release and one
-// version; any problem means no tag is made. A plugin already tagged on its
+// All checkouts must be on the development branch, clean, and declare one
+// release and one version; origin is not contacted. any problem means no tag is made. A plugin already tagged on its
 // current commit is left as it is.
 func ReleaseTag(ctx context.Context, opts ReleaseTagOptions) error {
 	set, err := loadReleaseSet(opts.Root)
@@ -237,12 +237,12 @@ func ReleaseTag(ctx context.Context, opts ReleaseTagOptions) error {
 // checkTag decides whether one plugin can be tagged, returning its version.php
 // and component too.
 func (s *releaseSet) checkTag(ctx context.Context, client *git.Client, repo Repo) (*taggedPlugin, []byte, string, error) {
-	checkout, err := checkDevCheckout(ctx, client, s.root, repo, s.dev)
+	dir, err := checkLocalCheckout(ctx, client, s.root, repo, s.dev)
 	if err != nil {
 		return nil, nil, "", err
 	}
 
-	content, err := os.ReadFile(filepath.Join(checkout.dir, "version.php"))
+	content, err := os.ReadFile(filepath.Join(dir, "version.php"))
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -252,28 +252,26 @@ func (s *releaseSet) checkTag(ctx context.Context, client *git.Client, repo Repo
 		return nil, nil, "", err
 	}
 
-	component, err := moodle.Component(checkout.dir)
+	component, err := moodle.Component(dir)
 	if err != nil {
 		return nil, nil, "", err
 	}
 
-	remote, err := client.RemoteTagCommit(ctx, checkout.dir, pushRemote, release)
+	head, err := client.CommitSHA(ctx, dir)
 	if err != nil {
 		return nil, nil, "", err
 	}
 
-	local := client.TagCommit(ctx, checkout.dir, release)
+	local := client.TagCommit(ctx, dir, release)
 
-	for _, tagged := range []string{local, remote} {
-		if tagged != "" && tagged != checkout.head {
-			return nil, nil, "", fmt.Errorf("tag %s already exists on another commit", release)
-		}
+	if local != "" && local != head {
+		return nil, nil, "", fmt.Errorf("tag %s already exists on another commit", release)
 	}
 
 	return &taggedPlugin{
 		repo:    repo,
-		dir:     checkout.dir,
-		commit:  checkout.head,
+		dir:     dir,
+		commit:  head,
 		release: release,
 		version: version,
 		done:    local != "",
@@ -331,12 +329,6 @@ func ReleaseTagPush(ctx context.Context, opts ReleaseTagOptions) error {
 	for i, p := range plugins {
 		out.printf("%s", header(p.repo.Path))
 
-		if p.done {
-			out.stepf("%s (already on %s)", tag, pushRemote)
-
-			continue
-		}
-
 		if err := client.PushTag(ctx, p.dir, pushRemote, tag); err != nil {
 			return fmt.Errorf("%s: %w (stopped after %d of %d plugin(s))", p.repo.Path, err, i, len(plugins))
 		}
@@ -345,7 +337,7 @@ func ReleaseTagPush(ctx context.Context, opts ReleaseTagOptions) error {
 	return nil
 }
 
-// checkTagPush verifies one plugin's tag, reading what was tagged rather than
+// checkTagPush verifies one plugin's local tag, reading what was tagged rather than
 // what the working tree holds now.
 func (s *releaseSet) checkTagPush(ctx context.Context, client *git.Client, repo Repo) (*taggedPlugin, error) {
 	if repo.Missing {
@@ -380,34 +372,11 @@ func (s *releaseSet) checkTagPush(ctx context.Context, client *git.Client, repo 
 		return nil, fmt.Errorf("tag %s is on a commit of release %s", tag, release)
 	}
 
-	if err := client.Fetch(ctx, dir, pushRemote); err != nil {
-		return nil, err
-	}
-
-	heads, err := client.RemoteHeads(ctx, dir, pushRemote)
-	if err != nil {
-		return nil, err
-	}
-
-	if heads[s.dev] == "" || !client.IsAncestor(ctx, dir, commit, heads[s.dev]) {
-		return nil, fmt.Errorf("tag %s is on a commit that is not on %s/%s", tag, pushRemote, s.dev)
-	}
-
-	remote, err := client.RemoteTagCommit(ctx, dir, pushRemote, tag)
-	if err != nil {
-		return nil, err
-	}
-
-	if remote != "" && remote != commit {
-		return nil, fmt.Errorf("%s already has tag %s on another commit", pushRemote, tag)
-	}
-
 	return &taggedPlugin{
 		repo:    repo,
 		dir:     dir,
 		commit:  commit,
 		release: release,
 		version: version,
-		done:    remote != "",
 	}, nil
 }

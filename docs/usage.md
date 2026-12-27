@@ -350,7 +350,8 @@ mudev release push
 For every release-managed plugin, `release push` pushes `MOODLE_XXX_DEV` to `MOODLE_XXX_STABLE` on
 `origin`, in the order `.mudev.json` records. It checks all of them first: each must be on the
 development branch, clean, level with `origin`, and `origin`'s stable branch must be able to
-fast-forward. Any failure is listed and nothing is pushed. A missing stable branch is created.
+fast-forward. Nothing is fetched: `origin` is as the checkout last saw it, so fetch first if others
+push too. Any failure is listed and nothing is pushed. A missing stable branch is created.
 Nothing is forced; if a push is rejected the run stops there, leaving earlier plugins pushed.
 
 ## Tagging a release
@@ -360,8 +361,7 @@ mudev release tag         # type 'tag' to confirm
 mudev release tag_push    # type 'push' to confirm
 ```
 
-The tag is `$plugin->release` (`v5.3.2.01` on 503). `release tag` requires every release-managed
-plugin to be on the development branch, clean and level with `origin`, all with the same release
+The tag is `$plugin->release` (`v5.3.2.01` on 503). `release tag` looks only at the local checkouts:
+every release-managed plugin must be on the development branch and clean, all with the same release
 and version, and dependencies on each other at that version. `release tag_push` requires every
-plugin to have the tag, on a commit of `origin`'s development branch, and pushes in `.mudev.json`
-order. In both, one problem anywhere means nothing is changed, and an existing tag is never moved.
+plugin to have the tag locally and pushes in `.mudev.json` order. In both, one problem anywhere means nothing is changed, and an existing tag is never moved.

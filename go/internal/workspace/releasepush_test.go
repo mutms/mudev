@@ -87,7 +87,7 @@ func TestReleasePushPushesNothingWhenOnePluginIsNotReady(t *testing.T) {
 		}, "uncommitted"},
 		"unpushed": {func(t *testing.T, dir string) {
 			runGit(t, dir, "commit", "--quiet", "--allow-empty", "--message", "local")
-		}, "not pushed"},
+		}, "push or pull first"},
 		"wrong branch": {func(t *testing.T, dir string) {
 			runGit(t, dir, "switch", "--quiet", "--create", "feature")
 		}, "on branch feature"},

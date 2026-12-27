@@ -440,25 +440,16 @@ func RemoveExclude(repo string, pattern string) (bool, error) {
 	return true, os.WriteFile(path, []byte(strings.Join(kept, "\n")), 0o644)
 }
 
-// RemoteHeads asks the remote for its branches, as name → commit hash.
-func (c *Client) RemoteHeads(ctx context.Context, dir string, remote string) (map[string]string, error) {
-	out, err := c.capture(ctx, dir, "ls-remote", "--heads", remote)
+// TrackingCommit returns the commit of the remote-tracking branch
+// <remote>/<branch>, empty when there is none. It is as fresh as the last
+// fetch or push.
+func (c *Client) TrackingCommit(ctx context.Context, dir string, remote string, branch string) string {
+	sha, err := c.optional(ctx, dir, "rev-parse", "--verify", "-q", "refs/remotes/"+remote+"/"+branch)
 	if err != nil {
-		return nil, err
+		return ""
 	}
 
-	heads := map[string]string{}
-
-	for _, line := range strings.Split(out, "\n") {
-		sha, ref, found := strings.Cut(strings.TrimSpace(line), "\t")
-		if !found {
-			continue
-		}
-
-		heads[strings.TrimPrefix(ref, "refs/heads/")] = sha
-	}
-
-	return heads, nil
+	return strings.TrimSpace(sha)
 }
 
 // IsAncestor reports whether commit is contained in the history of descendant.
@@ -483,35 +474,6 @@ func (c *Client) TagCommit(ctx context.Context, dir string, tag string) string {
 	}
 
 	return strings.TrimSpace(sha)
-}
-
-// RemoteTagCommit asks the remote which commit a tag points at, empty when it
-// does not have the tag.
-func (c *Client) RemoteTagCommit(ctx context.Context, dir string, remote string, tag string) (string, error) {
-	ref := "refs/tags/" + tag
-
-	// The ^{} line is the commit behind an annotated tag.
-	out, err := c.capture(ctx, dir, "ls-remote", remote, ref, ref+"^{}")
-	if err != nil {
-		return "", err
-	}
-
-	commit := ""
-
-	for _, line := range strings.Split(out, "\n") {
-		sha, name, found := strings.Cut(strings.TrimSpace(line), "\t")
-		if !found {
-			continue
-		}
-
-		if name == ref+"^{}" {
-			return sha, nil
-		}
-
-		commit = sha
-	}
-
-	return commit, nil
 }
 
 // CreateTag adds a lightweight tag on a commit.

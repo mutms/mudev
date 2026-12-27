@@ -29,7 +29,7 @@ type stablePush struct {
 	commit string
 
 	// from is the stable branch's commit on origin; empty when origin does not
-	// have the branch yet.
+	// have the branch yet, as far as this checkout knows.
 	from string
 }
 
@@ -38,7 +38,8 @@ type stablePush struct {
 //
 // Every plugin is checked before anything is pushed: it must be on the
 // development branch, clean, level with that branch on origin, and origin's
-// stable branch must be able to fast-forward to it. All problems are reported,
+// stable branch must be able to fast-forward to it. Origin is as last seen by
+// this checkout: nothing is fetched, keeping it current is the developer's job. All problems are reported,
 // and any one of them stops the whole release.
 func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 	root, err := filepath.Abs(opts.Root)
@@ -123,53 +124,43 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 	return nil
 }
 
-// devCheckout is a plugin found ready to be released: on the development
-// branch, clean and level with origin.
-type devCheckout struct {
-	dir  string
-	head string
-
-	// heads are origin's branches as they are now.
-	heads map[string]string
-}
-
-// checkDevCheckout verifies one plugin is ready to be released, fetching from
-// origin to find out.
-func checkDevCheckout(ctx context.Context, client *git.Client, root string, repo Repo, dev string) (*devCheckout, error) {
+// checkLocalCheckout verifies a plugin's checkout is on the development branch
+// and clean, without contacting any remote. It returns the directory.
+func checkLocalCheckout(ctx context.Context, client *git.Client, root string, repo Repo, dev string) (string, error) {
 	if repo.Missing {
-		return nil, fmt.Errorf("not checked out")
+		return "", fmt.Errorf("not checked out")
 	}
 
 	if repo.RecordedBranch != dev || repo.RecordedRemoteBranch != dev {
-		return nil, fmt.Errorf("the recipe records %s, not branch %s", repo.RecordedRef, dev)
+		return "", fmt.Errorf("the recipe records %s, not branch %s", repo.RecordedRef, dev)
 	}
 
 	dir := filepath.Join(root, repo.Path)
 
 	status, err := client.Status(ctx, dir)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
 	if status.Detached {
-		return nil, fmt.Errorf("HEAD is detached, expected branch %s", dev)
+		return "", fmt.Errorf("HEAD is detached, expected branch %s", dev)
 	}
 
 	if status.Branch != dev {
-		return nil, fmt.Errorf("on branch %s, expected %s", status.Branch, dev)
+		return "", fmt.Errorf("on branch %s, expected %s", status.Branch, dev)
 	}
 
 	if status.Dirty {
-		return nil, fmt.Errorf("there are uncommitted changes")
+		return "", fmt.Errorf("there are uncommitted changes")
 	}
 
-	// The fetch brings in the commits; ls-remote says where the branches are
-	// now, which remote-tracking refs of deleted branches would not.
-	if err := client.Fetch(ctx, dir, pushRemote); err != nil {
-		return nil, err
-	}
+	return dir, nil
+}
 
-	heads, err := client.RemoteHeads(ctx, dir, pushRemote)
+// checkStablePush decides whether one plugin can be released. It returns a nil
+// push, and no error, when origin's stable branch is already where it belongs.
+func checkStablePush(ctx context.Context, client *git.Client, root string, repo Repo, dev, stable string) (*stablePush, error) {
+	dir, err := checkLocalCheckout(ctx, client, root, repo, dev)
 	if err != nil {
 		return nil, err
 	}
@@ -179,35 +170,15 @@ func checkDevCheckout(ctx context.Context, client *git.Client, root string, repo
 		return nil, err
 	}
 
-	switch remote := heads[dev]; {
+	switch remote := client.TrackingCommit(ctx, dir, pushRemote, dev); {
 	case remote == "":
 		return nil, fmt.Errorf("%s has no branch %s, push it first", pushRemote, dev)
 
 	case remote != head:
-		switch {
-		case client.IsAncestor(ctx, dir, remote, head):
-			return nil, fmt.Errorf("there are commits not pushed to %s/%s", pushRemote, dev)
-
-		case client.IsAncestor(ctx, dir, head, remote):
-			return nil, fmt.Errorf("behind %s/%s, pull first", pushRemote, dev)
-		}
-
-		return nil, fmt.Errorf("diverged from %s/%s", pushRemote, dev)
+		return nil, fmt.Errorf("%s differs from %s/%s, push or pull first", dev, pushRemote, dev)
 	}
 
-	return &devCheckout{dir: dir, head: head, heads: heads}, nil
-}
-
-// checkStablePush decides whether one plugin can be released. It returns a nil
-// push, and no error, when origin's stable branch is already where it belongs.
-func checkStablePush(ctx context.Context, client *git.Client, root string, repo Repo, dev, stable string) (*stablePush, error) {
-	checkout, err := checkDevCheckout(ctx, client, root, repo, dev)
-	if err != nil {
-		return nil, err
-	}
-
-	dir, head := checkout.dir, checkout.head
-	from := checkout.heads[stable]
+	from := client.TrackingCommit(ctx, dir, pushRemote, stable)
 
 	if from == head {
 		return nil, nil

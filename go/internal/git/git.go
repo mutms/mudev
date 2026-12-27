@@ -485,8 +485,3 @@ func (c *Client) CreateTag(ctx context.Context, dir string, tag string, commit s
 func (c *Client) PushTag(ctx context.Context, dir string, remote string, tag string) error {
 	return c.run(ctx, dir, "push", remote, "refs/tags/"+tag)
 }
-
-// Show returns a file as it is in a commit.
-func (c *Client) Show(ctx context.Context, dir string, ref string, path string) (string, error) {
-	return c.capture(ctx, dir, "show", ref+":"+path)
-}

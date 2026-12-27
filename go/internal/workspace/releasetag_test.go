@@ -68,10 +68,6 @@ func TestReleaseTagAndPush(t *testing.T) {
 		t.Fatalf("tags after refusal: %q", local)
 	}
 
-	if out, err := runTagStep(ReleaseTagPush, root, "push\n"); err == nil || !strings.Contains(out, "no tag") {
-		t.Fatalf("push without tags: %v\n%s", err, out)
-	}
-
 	if out, err := runTagStep(ReleaseTag, root, "tag\n"); err != nil {
 		t.Fatalf("ReleaseTag: %v\n%s", err, out)
 	}
@@ -80,9 +76,10 @@ func TestReleaseTagAndPush(t *testing.T) {
 		t.Fatalf("after tag: local %q, remote %q", local, remote)
 	}
 
+	// The second run finds branches and tags already there.
 	for range 2 {
-		if out, err := runTagStep(ReleaseTagPush, root, "push\n"); err != nil {
-			t.Fatalf("ReleaseTagPush: %v\n%s", err, out)
+		if out, err := releasePushIn(root); err != nil {
+			t.Fatalf("ReleasePush: %v\n%s", err, out)
 		}
 	}
 
@@ -116,5 +113,24 @@ func TestReleaseTagRefusesInconsistentPlugins(t *testing.T) {
 				t.Errorf("tagged despite the problem: %q", local)
 			}
 		})
+	}
+}
+
+func TestReleasePushRefusesAHalfTaggedRelease(t *testing.T) {
+	root := releaseTagFixture(t)
+
+	runGit(t, filepath.Join(root, "public", "admin", "tool", "mulib"), "tag", "v5.3.2.01")
+
+	out, err := releasePushIn(root)
+	if err == nil || !strings.Contains(out, "no release tag") {
+		t.Fatalf("err = %v, output:\n%s", err, out)
+	}
+
+	if stableExists(t, root, "mulib") {
+		t.Error("branch pushed despite a half-tagged release")
+	}
+
+	if _, remote := pluginTags(t, root, "mulib"); remote != "" {
+		t.Errorf("tag pushed: %q", remote)
 	}
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/mutms/mudev/go/internal/moodle"
 )
 
-// ReleaseTagOptions configure tagging a release and pushing its tags.
+// ReleaseTagOptions configure tagging a release.
 type ReleaseTagOptions struct {
 	// Config is the resolved configuration.
 	Config config.Config
@@ -277,107 +277,4 @@ func (s *releaseSet) checkTag(ctx context.Context, client *git.Client, repo Repo
 		version: version,
 		done:    local != "",
 	}, content, component, nil
-}
-
-// ReleaseTagPush pushes the release tag of every release-managed plugin to
-// origin, in the live recipe's order.
-//
-// The tag is the $plugin->release the plugins declare. Every plugin must have
-// it before the first one is pushed.
-func ReleaseTagPush(ctx context.Context, opts ReleaseTagOptions) error {
-	set, err := loadReleaseSet(opts.Root)
-	if err != nil {
-		return err
-	}
-
-	client := git.New(opts.Config)
-	out := newOutput(opts.Out)
-
-	var (
-		plugins  []taggedPlugin
-		problems int
-	)
-
-	for _, repo := range set.repos {
-		out.printf("%s", header(repo.Path))
-
-		plugin, err := set.checkTagPush(ctx, client, repo)
-		if err != nil {
-			problems++
-
-			out.stepf("%s %v", out.paint(red, "error:"), err)
-
-			continue
-		}
-
-		plugins = append(plugins, *plugin)
-	}
-
-	problems += consistent(plugins, out)
-
-	if problems > 0 {
-		return fmt.Errorf("%d problem(s), nothing was pushed", problems)
-	}
-
-	tag := plugins[0].release
-
-	out.printf("Found tag: %s (version %s) in %d plugin(s)", out.paint(red, tag), plugins[0].version, len(plugins))
-
-	if err := confirm(opts.In, out, "push", "push tags to origin"); err != nil {
-		return err
-	}
-
-	for i, p := range plugins {
-		out.printf("%s", header(p.repo.Path))
-
-		if err := client.PushTag(ctx, p.dir, pushRemote, tag); err != nil {
-			return fmt.Errorf("%s: %w (stopped after %d of %d plugin(s))", p.repo.Path, err, i, len(plugins))
-		}
-	}
-
-	return nil
-}
-
-// checkTagPush verifies one plugin's local tag, reading what was tagged rather than
-// what the working tree holds now.
-func (s *releaseSet) checkTagPush(ctx context.Context, client *git.Client, repo Repo) (*taggedPlugin, error) {
-	if repo.Missing {
-		return nil, fmt.Errorf("not checked out")
-	}
-
-	dir := filepath.Join(s.root, repo.Path)
-
-	current, err := moodle.ReadVersion(dir)
-	if err != nil {
-		return nil, err
-	}
-
-	tag := current.Release
-
-	commit := client.TagCommit(ctx, dir, tag)
-	if commit == "" {
-		return nil, fmt.Errorf("no tag %s, run mudev release tag", tag)
-	}
-
-	content, err := client.Show(ctx, dir, commit, "version.php")
-	if err != nil {
-		return nil, err
-	}
-
-	release, version, err := s.declared(content)
-	if err != nil {
-		return nil, fmt.Errorf("tag %s: %w", tag, err)
-	}
-
-	if release != tag {
-		return nil, fmt.Errorf("tag %s is on a commit of release %s", tag, release)
-	}
-
-	return &taggedPlugin{
-		repo:    repo,
-		dir:     dir,
-		commit:  commit,
-		release: release,
-		version: version,
-	}, nil
 }

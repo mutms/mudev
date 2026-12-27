@@ -29,7 +29,6 @@ func newReleaseCmd(s *settings) *cobra.Command {
 	cmd.AddCommand(set)
 	cmd.AddCommand(newReleasePushCmd(s))
 	cmd.AddCommand(newReleaseTagCmd(s))
-	cmd.AddCommand(newReleaseTagPushCmd(s))
 
 	return cmd
 }
@@ -46,7 +45,9 @@ func newReleasePushCmd(s *settings) *cobra.Command {
 			"uncommitted changes, be level with origin, and origin's stable branch must be\n" +
 			"able to fast-forward. Nothing is fetched: origin is as last seen by the\n" +
 			"checkout. If any plugin fails, the problems are listed and nothing is pushed.\n" +
-			"A missing stable branch is created. Nothing is forced.",
+			"A missing stable branch is created. Release tags made by `release tag` on the\n" +
+			"released commits are pushed after the branches; if only some plugins have one,\n" +
+			"nothing is pushed. Nothing is forced.",
 		Args: cobra.NoArgs,
 
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -74,7 +75,7 @@ func newReleaseTagCmd(s *settings) *cobra.Command {
 			"All checkouts must first be on MOODLE_XXX_DEV and clean, and declare the same\n" +
 			"$plugin->release and $plugin->version, with dependencies on each other at that\n" +
 			"version. Type 'tag' to confirm. Origin is not contacted: tags stay local until\n" +
-			"tag_push.",
+			"release push.",
 		Args: cobra.NoArgs,
 
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -84,33 +85,6 @@ func newReleaseTagCmd(s *settings) *cobra.Command {
 			}
 
 			return workspace.ReleaseTag(cmd.Context(), workspace.ReleaseTagOptions{
-				Config: s.cfg,
-				Root:   root,
-				In:     cmd.InOrStdin(),
-				Out:    cmd.OutOrStdout(),
-			})
-		},
-	}
-}
-
-// newReleaseTagPushCmd builds `mudev release tag_push`.
-func newReleaseTagPushCmd(s *settings) *cobra.Command {
-	return &cobra.Command{
-		Use:   "tag_push",
-		Short: "Push the release tag of every release-managed plugin to origin",
-		Long: "Push the release tag made by `mudev release tag` to origin, in the live recipe's\n" +
-			"order. The tag is the plugins' $plugin->release. Every plugin must have it locally,\n" +
-			"on a commit that declares that release and one common version. Type 'push' to\n" +
-			"confirm.",
-		Args: cobra.NoArgs,
-
-		RunE: func(cmd *cobra.Command, args []string) error {
-			root, err := os.Getwd()
-			if err != nil {
-				return err
-			}
-
-			return workspace.ReleaseTagPush(cmd.Context(), workspace.ReleaseTagOptions{
 				Config: s.cfg,
 				Root:   root,
 				In:     cmd.InOrStdin(),

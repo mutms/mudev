@@ -9,6 +9,7 @@ import (
 
 	"github.com/mutms/mudev/go/internal/config"
 	"github.com/mutms/mudev/go/internal/git"
+	"github.com/mutms/mudev/go/internal/moodle"
 )
 
 // ReleasePushOptions configure publishing the development branches as stable.
@@ -23,7 +24,7 @@ type ReleasePushOptions struct {
 	Out io.Writer
 }
 
-// stablePush is one plugin whose stable branch is behind its development one.
+// stablePush is one repository ready to be released.
 type stablePush struct {
 	repo   Repo
 	dir    string
@@ -35,12 +36,19 @@ type stablePush struct {
 	// from is the stable branch's commit on origin; empty when origin does not
 	// have the branch yet, as far as this checkout knows.
 	from string
+
+	// tag is the release tag on commit; empty when there is none.
+	tag string
 }
 
 // ReleasePush pushes MOODLE_XXX_DEV to MOODLE_XXX_STABLE on origin in every
 // release-managed plugin of the workspace, in the live recipe's order. Moodle
 // core goes first when its recorded branch is a development one, such as
 // patch/mutenancy/MOODLE_503_DEV, which is pushed to the matching STABLE.
+//
+// Once every stable branch is pushed, so are the release tags `release tag` put
+// on the commits being released. Either every plugin has one or none does;
+// anything in between stops the release before the first push.
 //
 // Every plugin is checked before anything is pushed: it must be on the
 // development branch, clean, level with that branch on origin, and origin's
@@ -71,8 +79,8 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 	out := newOutput(opts.Out)
 
 	var (
-		pushes                  []stablePush
-		checked, problems, done int
+		ready             []stablePush
+		checked, problems int
 	)
 
 	for _, repo := range ws.Repos {
@@ -98,20 +106,19 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 
 		push, err := checkStablePush(ctx, client, root, repo, from, to)
 
-		switch {
-		case err != nil:
+		if err != nil {
 			problems++
 
 			out.stepf("%s %v", out.paint(red, "error:"), err)
 
-		case push == nil:
-			done++
+			continue
+		}
 
+		ready = append(ready, *push)
+
+		if push.from == push.commit {
 			out.stepf("%s is already up to date", out.paint(blue, to))
-
-		default:
-			pushes = append(pushes, *push)
-
+		} else {
 			out.stepf("%s", out.paint(green, "ready"))
 		}
 	}
@@ -124,7 +131,17 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 		return fmt.Errorf("%d of %d repositories not ready for release, nothing was pushed", problems, checked)
 	}
 
-	for i, push := range pushes {
+	if err := allTaggedOrNone(ready, out); err != nil {
+		return err
+	}
+
+	pushed := 0
+
+	for _, push := range ready {
+		if push.from == push.commit {
+			continue
+		}
+
 		out.printf("%s", header(push.repo.Path))
 
 		if push.from == "" {
@@ -132,14 +149,60 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 		}
 
 		if err := client.PushCommit(ctx, push.dir, pushRemote, push.commit, push.branch); err != nil {
-			return fmt.Errorf("%s: %w (%d of %d repositories were pushed before this one)",
-				push.repo.Path, err, i, len(pushes))
+			return fmt.Errorf("%s: %w", push.repo.Path, err)
+		}
+
+		pushed++
+	}
+
+	out.printf("%s pushed in %d repositories, %d already up to date", stable, pushed, len(ready)-pushed)
+
+	// Tags trigger the releases, so they follow all the branches. git does
+	// nothing for a tag origin already has.
+	for _, push := range ready {
+		if push.tag == "" {
+			continue
+		}
+
+		out.printf("%s", header(push.repo.Path))
+		out.stepf("tag %s", out.paint(green, push.tag))
+
+		if err := client.PushTag(ctx, push.dir, pushRemote, push.tag); err != nil {
+			return fmt.Errorf("%s: %w", push.repo.Path, err)
 		}
 	}
 
-	out.printf("%s pushed in %d repositories, %d already up to date", stable, len(pushes), done)
-
 	return nil
+}
+
+// allTaggedOrNone refuses a half-tagged release, naming the plugins without a
+// tag.
+func allTaggedOrNone(ready []stablePush, out output) error {
+	var (
+		untagged []Repo
+		tagged   int
+	)
+
+	for _, push := range ready {
+		switch {
+		case push.repo.Core:
+		case push.tag == "":
+			untagged = append(untagged, push.repo)
+		default:
+			tagged++
+		}
+	}
+
+	if tagged == 0 || len(untagged) == 0 {
+		return nil
+	}
+
+	for _, repo := range untagged {
+		out.printf("%s", header(repo.Path))
+		out.stepf("%s no release tag on the commit being released", out.paint(red, "error:"))
+	}
+
+	return fmt.Errorf("%d plugin(s) have a release tag and %d do not, nothing was pushed", tagged, len(untagged))
 }
 
 // checkLocalCheckout verifies a plugin's checkout is on the development branch
@@ -175,8 +238,7 @@ func checkLocalCheckout(ctx context.Context, client *git.Client, root string, re
 	return dir, nil
 }
 
-// checkStablePush decides whether one plugin can be released. It returns a nil
-// push, and no error, when origin's stable branch is already where it belongs.
+// checkStablePush decides whether one repository can be released.
 func checkStablePush(ctx context.Context, client *git.Client, root string, repo Repo, dev, stable string) (*stablePush, error) {
 	dir, err := checkLocalCheckout(ctx, client, root, repo, dev)
 	if err != nil {
@@ -198,13 +260,23 @@ func checkStablePush(ctx context.Context, client *git.Client, root string, repo 
 
 	from := client.TrackingCommit(ctx, dir, pushRemote, stable)
 
-	if from == head {
-		return nil, nil
-	}
-
 	if from != "" && !client.IsAncestor(ctx, dir, from, head) {
 		return nil, fmt.Errorf("%s/%s has commits that are not in %s, merge them first", pushRemote, stable, dev)
 	}
 
-	return &stablePush{repo: repo, dir: dir, commit: head, branch: stable, from: from}, nil
+	push := &stablePush{repo: repo, dir: dir, commit: head, branch: stable, from: from}
+
+	// Core's releases are Moodle's, only plugins are tagged here.
+	if !repo.Core {
+		version, err := moodle.ReadVersion(dir)
+		if err != nil {
+			return nil, err
+		}
+
+		if version.Release != "" && client.TagCommit(ctx, dir, version.Release) == head {
+			push.tag = version.Release
+		}
+	}
+
+	return push, nil
 }

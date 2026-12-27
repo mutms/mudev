@@ -13,6 +13,15 @@ import (
 func releasePushFixture(t *testing.T) string {
 	t.Helper()
 
+	// The tests commit in cloned checkouts, which must not depend on the
+	// developer's identity or commit signing.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+
+	for _, name := range []string{"GIT_AUTHOR", "GIT_COMMITTER"} {
+		t.Setenv(name+"_NAME", "t")
+		t.Setenv(name+"_EMAIL", "t@example.org")
+	}
+
 	root := releaseFixture(t, "503", "mutms")
 
 	live, err := LoadLive(root)

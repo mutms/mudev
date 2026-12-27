@@ -473,3 +473,58 @@ func (c *Client) IsAncestor(ctx context.Context, dir string, commit string, desc
 func (c *Client) PushCommit(ctx context.Context, dir string, remote string, commit string, branch string) error {
 	return c.run(ctx, dir, "push", remote, commit+":refs/heads/"+branch)
 }
+
+// TagCommit returns the commit a local tag points at, empty when there is no
+// such tag.
+func (c *Client) TagCommit(ctx context.Context, dir string, tag string) string {
+	sha, err := c.optional(ctx, dir, "rev-parse", "--verify", "-q", "refs/tags/"+tag+"^{commit}")
+	if err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(sha)
+}
+
+// RemoteTagCommit asks the remote which commit a tag points at, empty when it
+// does not have the tag.
+func (c *Client) RemoteTagCommit(ctx context.Context, dir string, remote string, tag string) (string, error) {
+	ref := "refs/tags/" + tag
+
+	// The ^{} line is the commit behind an annotated tag.
+	out, err := c.capture(ctx, dir, "ls-remote", remote, ref, ref+"^{}")
+	if err != nil {
+		return "", err
+	}
+
+	commit := ""
+
+	for _, line := range strings.Split(out, "\n") {
+		sha, name, found := strings.Cut(strings.TrimSpace(line), "\t")
+		if !found {
+			continue
+		}
+
+		if name == ref+"^{}" {
+			return sha, nil
+		}
+
+		commit = sha
+	}
+
+	return commit, nil
+}
+
+// CreateTag adds a lightweight tag on a commit.
+func (c *Client) CreateTag(ctx context.Context, dir string, tag string, commit string) error {
+	return c.run(ctx, dir, "tag", tag, commit)
+}
+
+// PushTag sends one tag to remote. Nothing is forced.
+func (c *Client) PushTag(ctx context.Context, dir string, remote string, tag string) error {
+	return c.run(ctx, dir, "push", remote, "refs/tags/"+tag)
+}
+
+// Show returns a file as it is in a commit.
+func (c *Client) Show(ctx context.Context, dir string, ref string, path string) (string, error) {
+	return c.capture(ctx, dir, "show", ref+":"+path)
+}

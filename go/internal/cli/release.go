@@ -28,6 +28,8 @@ func newReleaseCmd(s *settings) *cobra.Command {
 	set.AddCommand(newReleaseSetVersionCmd(s))
 	cmd.AddCommand(set)
 	cmd.AddCommand(newReleasePushCmd(s))
+	cmd.AddCommand(newReleaseTagCmd(s))
+	cmd.AddCommand(newReleaseTagPushCmd(s))
 
 	return cmd
 }
@@ -54,6 +56,61 @@ func newReleasePushCmd(s *settings) *cobra.Command {
 			return workspace.ReleasePush(cmd.Context(), workspace.ReleasePushOptions{
 				Config: s.cfg,
 				Root:   root,
+				Out:    cmd.OutOrStdout(),
+			})
+		},
+	}
+}
+
+// newReleaseTagCmd builds `mudev release tag`.
+func newReleaseTagCmd(s *settings) *cobra.Command {
+	return &cobra.Command{
+		Use:   "tag",
+		Short: "Tag the release in every release-managed plugin",
+		Long: "Tag every release-managed plugin of the current workspace with its\n" +
+			"$plugin->release, e.g. v5.3.2.01.\n\n" +
+			"All plugins must first be on MOODLE_XXX_DEV, clean and level with origin, and\n" +
+			"declare the same $plugin->release and $plugin->version, with dependencies on each\n" +
+			"other at that version. Type 'tag' to confirm. Tags stay local until tag_push.",
+		Args: cobra.NoArgs,
+
+		RunE: func(cmd *cobra.Command, args []string) error {
+			root, err := os.Getwd()
+			if err != nil {
+				return err
+			}
+
+			return workspace.ReleaseTag(cmd.Context(), workspace.ReleaseTagOptions{
+				Config: s.cfg,
+				Root:   root,
+				In:     cmd.InOrStdin(),
+				Out:    cmd.OutOrStdout(),
+			})
+		},
+	}
+}
+
+// newReleaseTagPushCmd builds `mudev release tag_push`.
+func newReleaseTagPushCmd(s *settings) *cobra.Command {
+	return &cobra.Command{
+		Use:   "tag_push",
+		Short: "Push the release tag of every release-managed plugin to origin",
+		Long: "Push the release tag made by `mudev release tag` to origin, in the live recipe's\n" +
+			"order. The tag is the plugins' $plugin->release. Every plugin must have it, on a\n" +
+			"commit that is on origin's development branch and declares that release and one\n" +
+			"common version. Type 'push' to confirm.",
+		Args: cobra.NoArgs,
+
+		RunE: func(cmd *cobra.Command, args []string) error {
+			root, err := os.Getwd()
+			if err != nil {
+				return err
+			}
+
+			return workspace.ReleaseTagPush(cmd.Context(), workspace.ReleaseTagOptions{
+				Config: s.cfg,
+				Root:   root,
+				In:     cmd.InOrStdin(),
 				Out:    cmd.OutOrStdout(),
 			})
 		},

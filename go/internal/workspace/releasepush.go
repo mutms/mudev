@@ -123,9 +123,19 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 	return nil
 }
 
-// checkStablePush decides whether one plugin can be released. It returns a nil
-// push, and no error, when origin's stable branch is already where it belongs.
-func checkStablePush(ctx context.Context, client *git.Client, root string, repo Repo, dev, stable string) (*stablePush, error) {
+// devCheckout is a plugin found ready to be released: on the development
+// branch, clean and level with origin.
+type devCheckout struct {
+	dir  string
+	head string
+
+	// heads are origin's branches as they are now.
+	heads map[string]string
+}
+
+// checkDevCheckout verifies one plugin is ready to be released, fetching from
+// origin to find out.
+func checkDevCheckout(ctx context.Context, client *git.Client, root string, repo Repo, dev string) (*devCheckout, error) {
 	if repo.Missing {
 		return nil, fmt.Errorf("not checked out")
 	}
@@ -185,7 +195,19 @@ func checkStablePush(ctx context.Context, client *git.Client, root string, repo 
 		return nil, fmt.Errorf("diverged from %s/%s", pushRemote, dev)
 	}
 
-	from := heads[stable]
+	return &devCheckout{dir: dir, head: head, heads: heads}, nil
+}
+
+// checkStablePush decides whether one plugin can be released. It returns a nil
+// push, and no error, when origin's stable branch is already where it belongs.
+func checkStablePush(ctx context.Context, client *git.Client, root string, repo Repo, dev, stable string) (*stablePush, error) {
+	checkout, err := checkDevCheckout(ctx, client, root, repo, dev)
+	if err != nil {
+		return nil, err
+	}
+
+	dir, head := checkout.dir, checkout.head
+	from := checkout.heads[stable]
 
 	if from == head {
 		return nil, nil

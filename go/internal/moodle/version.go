@@ -72,9 +72,12 @@ func ReadVersion(dir string) (Version, error) {
 		return v, err
 	}
 
-	if content == "" {
-		return v, nil
-	}
+	return ParseVersion(content), nil
+}
+
+// ParseVersion returns what the text of a version.php declares.
+func ParseVersion(content string) Version {
+	var v Version
 
 	if match := pluginVersionPattern.FindStringSubmatch(content); match != nil {
 		v.Version = match[1]
@@ -91,7 +94,7 @@ func ReadVersion(dir string) (Version, error) {
 		v.Release = strings.TrimSpace(strings.Split(match[1], " (Build:")[0])
 	}
 
-	return v, nil
+	return v
 }
 
 // readVersionFile finds the version.php belonging to dir, trying the public/

@@ -27,8 +27,37 @@ func newReleaseCmd(s *settings) *cobra.Command {
 
 	set.AddCommand(newReleaseSetVersionCmd(s))
 	cmd.AddCommand(set)
+	cmd.AddCommand(newReleasePushCmd(s))
 
 	return cmd
+}
+
+// newReleasePushCmd builds `mudev release push`.
+func newReleasePushCmd(s *settings) *cobra.Command {
+	return &cobra.Command{
+		Use:   "push",
+		Short: "Push the development branches to the stable ones on origin",
+		Long: "Push MOODLE_XXX_DEV to MOODLE_XXX_STABLE on origin in every release-managed\n" +
+			"plugin of the current workspace, in the live recipe's order.\n\n" +
+			"All plugins are checked first: each must be on MOODLE_XXX_DEV, have no\n" +
+			"uncommitted changes, be level with origin, and origin's stable branch must be\n" +
+			"able to fast-forward. If any plugin fails, the problems are listed and nothing\n" +
+			"is pushed. A missing stable branch is created. Nothing is forced.",
+		Args: cobra.NoArgs,
+
+		RunE: func(cmd *cobra.Command, args []string) error {
+			root, err := os.Getwd()
+			if err != nil {
+				return err
+			}
+
+			return workspace.ReleasePush(cmd.Context(), workspace.ReleasePushOptions{
+				Config: s.cfg,
+				Root:   root,
+				Out:    cmd.OutOrStdout(),
+			})
+		},
+	}
 }
 
 // newReleaseSetVersionCmd builds `mudev release set version <value>`.

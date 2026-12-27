@@ -439,3 +439,37 @@ func RemoveExclude(repo string, pattern string) (bool, error) {
 
 	return true, os.WriteFile(path, []byte(strings.Join(kept, "\n")), 0o644)
 }
+
+// RemoteHeads asks the remote for its branches, as name → commit hash.
+func (c *Client) RemoteHeads(ctx context.Context, dir string, remote string) (map[string]string, error) {
+	out, err := c.capture(ctx, dir, "ls-remote", "--heads", remote)
+	if err != nil {
+		return nil, err
+	}
+
+	heads := map[string]string{}
+
+	for _, line := range strings.Split(out, "\n") {
+		sha, ref, found := strings.Cut(strings.TrimSpace(line), "\t")
+		if !found {
+			continue
+		}
+
+		heads[strings.TrimPrefix(ref, "refs/heads/")] = sha
+	}
+
+	return heads, nil
+}
+
+// IsAncestor reports whether commit is contained in the history of descendant.
+func (c *Client) IsAncestor(ctx context.Context, dir string, commit string, descendant string) bool {
+	_, err := c.optional(ctx, dir, "merge-base", "--is-ancestor", commit, descendant)
+
+	return err == nil
+}
+
+// PushCommit sends one commit to a branch on remote. Like Push, nothing is
+// forced.
+func (c *Client) PushCommit(ctx context.Context, dir string, remote string, commit string, branch string) error {
+	return c.run(ctx, dir, "push", remote, commit+":refs/heads/"+branch)
+}

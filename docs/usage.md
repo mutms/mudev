@@ -23,6 +23,7 @@ workspace workflow.
 | `recipe export [--file x.yaml]` | render the workspace as a portable recipe                         |
 | `production export <x.tgz>`     | pack the committed workspace into a deployable tarball            |
 | `release set version <v>`       | set `$plugin->version` in every release-managed plugin (5.3+)     |
+| `release push`                  | push `MOODLE_XXX_DEV` to `MOODLE_XXX_STABLE` on origin (5.3+)     |
 
 ## Configuration
 
@@ -338,3 +339,15 @@ reason shown, when it is not checked out, pinned to a tag or commit, recorded on
 another Moodle version (`MOODLE_503_*` is expected on 503), or checked out on a different branch.
 If the new version is lower than any plugin's current one, nothing is written. Nothing is
 committed: review the diff with `mudev status` and commit it yourself.
+
+## Publishing the stable branches
+
+```sh
+mudev release push
+```
+
+For every release-managed plugin, `release push` pushes `MOODLE_XXX_DEV` to `MOODLE_XXX_STABLE` on
+`origin`, in the order `.mudev.json` records. It checks all of them first: each must be on the
+development branch, clean, level with `origin`, and `origin`'s stable branch must be able to
+fast-forward. Any failure is listed and nothing is pushed. A missing stable branch is created.
+Nothing is forced; if a push is rejected the run stops there, leaving earlier plugins pushed.

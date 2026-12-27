@@ -63,7 +63,9 @@ Formats: `docs/plugin-format.md` (identity, `source` kinds, `relpath`, branch re
 older tool. `release set version <YYYYMMDDxx|today>` (`internal/workspace/release.go`) sets
 `$plugin->version`, and dependencies between them, in every plugin whose entry carries the
 recipe's `extra.mudev.release` flavour; the suffix is the first and last digit of `mdlbranch`
-(503 → `53`). Tagging, `$plugin->release` and changelogs are not implemented yet. `clone` warns on
+(503 → `53`). `release push` (`releasepush.go`) checks every release-managed plugin, then pushes
+`MOODLE_XXX_DEV` to `MOODLE_XXX_STABLE` on `origin`; one plugin not ready means nothing is pushed.
+Tagging, `$plugin->release` and changelogs are not implemented yet. `clone` warns on
 a flavour not in `knownFlavours` (`internal/workspace/clone.go`). The recommended release recipe is the `release` edition: one
 subtree-merged repository (`mutms/mutms.git`) at a tag, `plugins: []` — no per-plugin pins.
 

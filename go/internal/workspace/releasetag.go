@@ -24,6 +24,10 @@ type ReleaseTagOptions struct {
 	// Root is the workspace directory.
 	Root string
 
+	// Path limits tagging to the release-managed plugin at this path relative
+	// to Root; empty means all of them.
+	Path string
+
 	// In is where the confirmation is typed.
 	In io.Reader
 
@@ -52,8 +56,9 @@ type releaseSet struct {
 	branch  string
 }
 
-// loadReleaseSet lists the release-managed plugins in the live recipe's order.
-func loadReleaseSet(dir string) (*releaseSet, error) {
+// loadReleaseSet lists the release-managed plugins in the live recipe's order,
+// or only the one at path.
+func loadReleaseSet(dir, path string) (*releaseSet, error) {
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -94,6 +99,11 @@ func loadReleaseSet(dir string) (*releaseSet, error) {
 		return nil, fmt.Errorf("no release-managed plugins in %s", root)
 	}
 
+	set.repos, err = onlyPath(set.repos, live.Release(), path)
+	if err != nil {
+		return nil, err
+	}
+
 	return set, nil
 }
 
@@ -112,26 +122,6 @@ func (s *releaseSet) declared(content string) (release, version string, err erro
 	return v.Release, v.Version, nil
 }
 
-// consistent reports every plugin whose release or version differs from the
-// first one's.
-func consistent(plugins []taggedPlugin, out output) int {
-	problems := 0
-
-	for _, p := range plugins {
-		first := plugins[0]
-
-		if p.release != first.release || p.version != first.version {
-			problems++
-
-			out.printf("%s", header(p.repo.Path))
-			out.stepf("%s release %s, version %s, but %s has release %s, version %s", out.paint(red, "error:"),
-				p.release, p.version, first.repo.Path, first.release, first.version)
-		}
-	}
-
-	return problems
-}
-
 // confirm asks for the word to be typed before anything is changed.
 func confirm(in io.Reader, out output, word, what string) error {
 	out.printf("Type '%s' to %s", word, what)
@@ -148,13 +138,15 @@ func confirm(in io.Reader, out output, word, what string) error {
 	return nil
 }
 
-// ReleaseTag tags every release-managed plugin with its $plugin->release.
+// ReleaseTag tags every release-managed plugin, or the one at opts.Path, with
+// its own $plugin->release.
 //
-// All checkouts must be on the development branch, clean, and declare one
-// release and one version; origin is not contacted. any problem means no tag is made. A plugin already tagged on its
-// current commit is left as it is.
+// Each checkout must be on the development branch and clean, declare a final
+// release, and have release notes for it on top of its CHANGELOG.md; origin is
+// not contacted. Any problem means no tag is made. A plugin already tagged on
+// its current commit is left as it is, and an existing tag is never moved.
 func ReleaseTag(ctx context.Context, opts ReleaseTagOptions) error {
-	set, err := loadReleaseSet(opts.Root)
+	set, err := loadReleaseSet(opts.Root, opts.Path)
 	if err != nil {
 		return err
 	}
@@ -163,16 +155,14 @@ func ReleaseTag(ctx context.Context, opts ReleaseTagOptions) error {
 	out := newOutput(opts.Out)
 
 	var (
-		plugins    []taggedPlugin
-		contents   [][]byte
-		components []string
-		problems   int
+		plugins  []taggedPlugin
+		problems int
 	)
 
 	for _, repo := range set.repos {
 		out.printf("%s", header(repo.Path))
 
-		plugin, content, component, err := set.checkTag(ctx, client, repo)
+		plugin, err := set.checkTag(ctx, client, repo)
 		if err != nil {
 			problems++
 
@@ -182,25 +172,11 @@ func ReleaseTag(ctx context.Context, opts ReleaseTagOptions) error {
 		}
 
 		plugins = append(plugins, *plugin)
-		contents = append(contents, content)
-		components = append(components, component)
-	}
 
-	problems += consistent(plugins, out)
-
-	// Plugins released together depend on each other's released version.
-	for i, p := range plugins {
-		_, stale, err := moodle.SetDependencyVersions(contents[i], components, p.version)
-		if err != nil {
-			return fmt.Errorf("%s: version.php: %w", p.repo.Path, err)
-		}
-
-		for _, dependency := range stale {
-			problems++
-
-			out.printf("%s", header(p.repo.Path))
-			out.stepf("%s depends on %s %s, expected %s",
-				out.paint(red, "error:"), dependency.Component, dependency.From, p.version)
+		if plugin.done {
+			out.stepf("%s (already tagged)", out.paint(blue, plugin.release))
+		} else {
+			out.stepf("%s, version %s", out.paint(red, plugin.release), plugin.version)
 		}
 	}
 
@@ -208,65 +184,78 @@ func ReleaseTag(ctx context.Context, opts ReleaseTagOptions) error {
 		return fmt.Errorf("%d problem(s), nothing was tagged", problems)
 	}
 
-	tag := plugins[0].release
+	todo := 0
 
-	out.printf("Found tag: %s (version %s) for %d plugin(s)", out.paint(red, tag), plugins[0].version, len(plugins))
+	for _, p := range plugins {
+		if !p.done {
+			todo++
+		}
+	}
+
+	if todo == 0 {
+		out.printf("all %d plugin(s) already tagged", len(plugins))
+
+		return nil
+	}
+
+	out.printf("Found %d plugin(s) to tag, %d already tagged", todo, len(plugins)-todo)
 
 	if err := confirm(opts.In, out, "tag", "tag"); err != nil {
 		return err
 	}
 
 	for _, p := range plugins {
-		out.printf("%s", header(p.repo.Path))
-
 		if p.done {
-			out.stepf("%s (already tagged)", out.paint(blue, tag))
-
 			continue
 		}
 
-		if err := client.CreateTag(ctx, p.dir, tag, p.commit); err != nil {
+		out.printf("%s", header(p.repo.Path))
+
+		if err := client.CreateTag(ctx, p.dir, p.release, p.commit); err != nil {
 			return fmt.Errorf("%s: %w", p.repo.Path, err)
 		}
 
-		out.stepf("%s", out.paint(green, tag))
+		out.stepf("%s", out.paint(green, p.release))
 	}
 
 	return nil
 }
 
-// checkTag decides whether one plugin can be tagged, returning its version.php
-// and component too.
-func (s *releaseSet) checkTag(ctx context.Context, client *git.Client, repo Repo) (*taggedPlugin, []byte, string, error) {
+// checkTag decides whether one plugin can be tagged.
+func (s *releaseSet) checkTag(ctx context.Context, client *git.Client, repo Repo) (*taggedPlugin, error) {
 	dir, err := checkLocalCheckout(ctx, client, s.root, repo, s.dev)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 
 	content, err := os.ReadFile(filepath.Join(dir, "version.php"))
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 
 	release, version, err := s.declared(string(content))
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 
-	component, err := moodle.Component(dir)
+	changelog, err := os.ReadFile(filepath.Join(dir, moodle.ChangelogFile))
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
+	}
+
+	if newest := moodle.NewestEntry(changelog); newest != release {
+		return nil, fmt.Errorf("%s starts with [%s], expected release notes for %s", moodle.ChangelogFile, newest, release)
 	}
 
 	head, err := client.CommitSHA(ctx, dir)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 
 	local := client.TagCommit(ctx, dir, release)
 
 	if local != "" && local != head {
-		return nil, nil, "", fmt.Errorf("tag %s already exists on another commit", release)
+		return nil, fmt.Errorf("tag %s already exists on another commit", release)
 	}
 
 	return &taggedPlugin{
@@ -276,5 +265,5 @@ func (s *releaseSet) checkTag(ctx context.Context, client *git.Client, repo Repo
 		release: release,
 		version: version,
 		done:    local != "",
-	}, content, component, nil
+	}, nil
 }

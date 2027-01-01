@@ -20,6 +20,10 @@ type ReleasePushOptions struct {
 	// Root is the workspace directory.
 	Root string
 
+	// Path limits the push to the release-managed plugin at this path
+	// relative to Root; Moodle core is then left alone. Empty means all.
+	Path string
+
 	// Out receives mudev's own lines.
 	Out io.Writer
 }
@@ -37,7 +41,7 @@ type stablePush struct {
 	// have the branch yet, as far as this checkout knows.
 	from string
 
-	// tag is the release tag on commit; empty when there is none.
+	// tag is the plugin's release tag on commit; empty for core.
 	tag string
 }
 
@@ -46,9 +50,11 @@ type stablePush struct {
 // core goes first when its recorded branch is a development one, such as
 // patch/mutenancy/MOODLE_503_DEV, which is pushed to the matching STABLE.
 //
-// Once every stable branch is pushed, so are the release tags `release tag` put
-// on the commits being released. Either every plugin has one or none does;
-// anything in between stops the release before the first push.
+// Once every stable branch is pushed, so are the release tags. Every plugin
+// must have the tag of its $plugin->release, made by `release tag`, on the
+// commit being released: that is what makes a commit a release.
+//
+// With opts.Path, only that plugin is checked and pushed.
 //
 // Every plugin is checked before anything is pushed: it must be on the
 // development branch, clean, level with that branch on origin, and origin's
@@ -75,6 +81,16 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 		return err
 	}
 
+	only, err := onlyPath(ws.Repos, flavour, opts.Path)
+	if err != nil {
+		return err
+	}
+
+	repos := ws.Repos
+	if opts.Path != "" {
+		repos = only
+	}
+
 	client := git.New(opts.Config)
 	out := newOutput(opts.Out)
 
@@ -83,7 +99,7 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 		checked, problems int
 	)
 
-	for _, repo := range ws.Repos {
+	for _, repo := range repos {
 		// The branches this repository publishes from and to.
 		from, to := dev, stable
 
@@ -131,10 +147,6 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 		return fmt.Errorf("%d of %d repositories not ready for release, nothing was pushed", problems, checked)
 	}
 
-	if err := allTaggedOrNone(ready, out); err != nil {
-		return err
-	}
-
 	pushed := 0
 
 	for _, push := range ready {
@@ -173,36 +185,6 @@ func ReleasePush(ctx context.Context, opts ReleasePushOptions) error {
 	}
 
 	return nil
-}
-
-// allTaggedOrNone refuses a half-tagged release, naming the plugins without a
-// tag.
-func allTaggedOrNone(ready []stablePush, out output) error {
-	var (
-		untagged []Repo
-		tagged   int
-	)
-
-	for _, push := range ready {
-		switch {
-		case push.repo.Core:
-		case push.tag == "":
-			untagged = append(untagged, push.repo)
-		default:
-			tagged++
-		}
-	}
-
-	if tagged == 0 || len(untagged) == 0 {
-		return nil
-	}
-
-	for _, repo := range untagged {
-		out.printf("%s", header(repo.Path))
-		out.stepf("%s no release tag on the commit being released", out.paint(red, "error:"))
-	}
-
-	return fmt.Errorf("%d plugin(s) have a release tag and %d do not, nothing was pushed", tagged, len(untagged))
 }
 
 // checkLocalCheckout verifies a plugin's checkout is on the development branch
@@ -273,9 +255,11 @@ func checkStablePush(ctx context.Context, client *git.Client, root string, repo 
 			return nil, err
 		}
 
-		if version.Release != "" && client.TagCommit(ctx, dir, version.Release) == head {
-			push.tag = version.Release
+		if version.Release == "" || client.TagCommit(ctx, dir, version.Release) != head {
+			return nil, fmt.Errorf("no tag %q on the commit being released, run release tag first", version.Release)
 		}
+
+		push.tag = version.Release
 	}
 
 	return push, nil

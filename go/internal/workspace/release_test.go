@@ -131,12 +131,19 @@ plugins:
 func setVersionIn(t *testing.T, root string, value string) (string, error) {
 	t.Helper()
 
+	return setVersionPathIn(t, root, value, "")
+}
+
+func setVersionPathIn(t *testing.T, root, value, path string) (string, error) {
+	t.Helper()
+
 	var out strings.Builder
 
 	err := SetVersion(context.Background(), SetVersionOptions{
 		Config: testConfig(),
 		Root:   root,
 		Value:  value,
+		Path:   path,
 		Now: func() time.Time {
 			return time.Date(2026, time.November, 5, 10, 0, 0, 0, time.Local)
 		},
@@ -298,5 +305,164 @@ func TestSetVersionRefusesOlderMoodle(t *testing.T) {
 
 	if got := versionPHPOf(t, root, "mulib"); got != mulibPHP {
 		t.Errorf("nothing may change:\n%s", got)
+	}
+}
+
+func TestSetVersionOfOnePlugin(t *testing.T) {
+	root := releaseFixture(t, "503", "mutms")
+
+	if out, err := setVersionPathIn(t, root, "2026110553", "public/admin/tool/muprog"); err != nil {
+		t.Fatalf("SetVersion: %v\n%s", err, out)
+	}
+
+	// Its dependency on mulib stays: mulib is not released with it.
+	wantProg := strings.Replace(muprogPHP, "$plugin->version   = 2026103053", "$plugin->version   = 2026110553", 1)
+	if got := versionPHPOf(t, root, "muprog"); got != wantProg {
+		t.Errorf("tool_muprog version.php:\n%s", got)
+	}
+
+	if got := versionPHPOf(t, root, "mulib"); got != mulibPHP {
+		t.Errorf("another plugin changed:\n%s", got)
+	}
+}
+
+func TestSetVersionRefusesABadPath(t *testing.T) {
+	root := releaseFixture(t, "503", "mutms")
+
+	cases := map[string]string{
+		"public/admin/tool/mutrain":     "is not a 503 branch",
+		"public/admin/tool/certificate": "not a release-managed plugin",
+		"public/admin/tool/nothere":     "not a release-managed plugin",
+	}
+
+	for path, want := range cases {
+		_, err := setVersionPathIn(t, root, "2026110553", path)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", path, err, want)
+		}
+	}
+}
+
+func setReleaseIn(t *testing.T, root, value, path string) (string, error) {
+	t.Helper()
+
+	var out strings.Builder
+
+	err := SetRelease(context.Background(), SetReleaseOptions{
+		Config: testConfig(),
+		Root:   root,
+		Value:  value,
+		Path:   path,
+		Now: func() time.Time {
+			return time.Date(2027, time.January, 5, 10, 0, 0, 0, time.Local)
+		},
+		Out: &out,
+	})
+
+	return out.String(), err
+}
+
+func pluginFile(t *testing.T, root, plugin, name string) string {
+	t.Helper()
+
+	data, err := os.ReadFile(filepath.Join(root, "public", "admin", "tool", plugin, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(data)
+}
+
+func TestSetReleaseDevelopmentThenFinal(t *testing.T) {
+	root := releaseTagFixture(t)
+
+	// muprog was released on its own once already.
+	commitVersion(t, root, "muprog", "tool_muprog", "v5.3.2.02", "v5.3.2.02", "")
+
+	if out, err := setReleaseIn(t, root, "+", ""); err != nil {
+		t.Fatalf("SetRelease +: %v\n%s", err, out)
+	}
+
+	for plugin, release := range map[string]string{"mulib": "v5.3.2.01", "muprog": "v5.3.2.02"} {
+		if got := pluginFile(t, root, plugin, "version.php"); !strings.Contains(got, "$plugin->release = '"+release+"+';") {
+			t.Errorf("%s version.php:\n%s", plugin, got)
+		}
+	}
+
+	wantLog := "# Change log\n\n" +
+		"## [Unreleased](https://github.com/mutms/moodle-tool_muprog/compare/v5.3.2.02...MOODLE_503_DEV)\n\n- No changes\n\n" +
+		"## [v5.3.2.02](https://github.com/mutms/moodle-tool_muprog/) - 2026-12-27\n\n- Initial release\n"
+	if got := pluginFile(t, root, "muprog", "CHANGELOG.md"); got != wantLog {
+		t.Errorf("muprog CHANGELOG.md:\n%s", got)
+	}
+
+	// A second run finds nothing to do.
+	if out, err := setReleaseIn(t, root, "+", ""); err != nil || !strings.Contains(out, "2 plugin(s) already at the release") {
+		t.Errorf("second run: %v\n%s", err, out)
+	}
+
+	if _, err := setReleaseIn(t, root, "v5.3.2.02", "public/admin/tool/muprog"); err == nil {
+		t.Error("a final release must be higher than the last one")
+	}
+
+	if out, err := setReleaseIn(t, root, "v5.3.2.03", "public/admin/tool/muprog"); err != nil {
+		t.Fatalf("SetRelease final: %v\n%s", err, out)
+	}
+
+	if got := pluginFile(t, root, "muprog", "version.php"); !strings.Contains(got, "$plugin->release = 'v5.3.2.03';") {
+		t.Errorf("muprog version.php:\n%s", got)
+	}
+
+	wantHeading := "## [v5.3.2.03](https://github.com/mutms/moodle-tool_muprog/compare/v5.3.2.02...v5.3.2.03) - 2027-01-05\n\n- No changes\n"
+	if got := pluginFile(t, root, "muprog", "CHANGELOG.md"); !strings.Contains(got, wantHeading) || strings.Contains(got, "Unreleased") {
+		t.Errorf("muprog CHANGELOG.md:\n%s", got)
+	}
+
+	if got := pluginFile(t, root, "mulib", "version.php"); !strings.Contains(got, "'v5.3.2.01+'") {
+		t.Errorf("mulib changed:\n%s", got)
+	}
+}
+
+func TestSetReleaseRefusesAndWritesNothing(t *testing.T) {
+	cases := map[string]struct {
+		prepare     func(t *testing.T, root string)
+		value, want string
+	}{
+		"mixed releases": {func(t *testing.T, root string) {
+			commitVersion(t, root, "muprog", "tool_muprog", "v5.3.2.02", "v5.3.2.02", "")
+		}, "v5.3.2.01+", "expected v5.3.2.01 before v5.3.2.01+"},
+		"final without development": {nil, "v5.3.2.02", "set it to v5.3.2.01+ first"},
+		"final without notes": {func(t *testing.T, root string) {
+			commitVersion(t, root, "muprog", "tool_muprog", "v5.3.2.01+", "v5.3.2.01", "")
+		}, "v5.3.2.02", "does not start with [Unreleased]"},
+	}
+
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := releaseTagFixture(t)
+
+			if c.prepare != nil {
+				c.prepare(t, root)
+			}
+
+			before := pluginFile(t, root, "mulib", "version.php") + pluginFile(t, root, "mulib", "CHANGELOG.md")
+
+			out, err := setReleaseIn(t, root, c.value, "")
+			if err == nil || !strings.Contains(out, c.want) {
+				t.Fatalf("err = %v, output:\n%s", err, out)
+			}
+
+			if after := pluginFile(t, root, "mulib", "version.php") + pluginFile(t, root, "mulib", "CHANGELOG.md"); after != before {
+				t.Errorf("mulib was written despite the problem:\n%s", after)
+			}
+		})
+	}
+}
+
+func TestSetReleaseRejectsAnotherBranch(t *testing.T) {
+	root := releaseTagFixture(t)
+
+	if _, err := setReleaseIn(t, root, "v5.2.1.01", ""); err == nil || !strings.Contains(err.Error(), "not a 503 release") {
+		t.Errorf("a 502 release must be rejected: %v", err)
 	}
 }

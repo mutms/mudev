@@ -323,28 +323,67 @@ must be clean: uncommitted changes in any recorded checkout stop the run before 
 built. On Moodle 5.1+ (`public/` layout) it runs
 `composer install --no-dev --classmap-authoritative` at the tree root first.
 
+## Releasing
+
+All MuTMS plugins get a new release after each Moodle release. In between, single plugins are
+released on their own, so plugins may be on different releases. Every release command takes an
+optional path of one release-managed plugin, as recorded in `.mudev.json`; without it, it works
+on all of them. With a path, a reason to skip the plugin is an error.
+
+```sh
+mudev release set release + public/auth/musaml           # v5.3.2.01 → v5.3.2.01+
+# ... develop, write the release notes under [Unreleased], commit ...
+mudev release set version today public/auth/musaml
+mudev release set release v5.3.2.02 public/auth/musaml   # commit, push MOODLE_503_DEV
+mudev release tag public/auth/musaml                     # type 'tag' to confirm
+mudev release push public/auth/musaml                    # stable branch, then the tag
+```
+
+All release commands work on Moodle 5.3 and later only. A release-managed plugin is one whose
+entry carries the recipe's `extra.mudev.release` flavour. Nothing is committed: review the diff
+with `mudev status` and commit it yourself.
+
 ## Setting the release version
 
 ```sh
 mudev release set version 2026110553         # 5 November 2026 on Moodle 5.3
 mudev release set version today              # today's date + this branch's suffix
+mudev release set version today public/auth/musaml
 ```
 
-`release set version` sets `$plugin->version` in every release-managed plugin — one whose entry
-carries the recipe's `extra.mudev.release` flavour — and points their `$plugin->dependencies` on
-each other at the same version. It works on Moodle 5.3 and later only.
+`release set version` sets `$plugin->version` in every release-managed plugin and points their
+`$plugin->dependencies` on each other at the same version. With a path, only that plugin's version
+changes and its dependencies stay as they are.
 
 The version is a real date `YYYYMMDD` followed by the branch suffix, the first and last digit of
 `mdlbranch` (503 → `53`); a value with another suffix is rejected. A plugin is skipped, with the
 reason shown, when it is not checked out, pinned to a tag or commit, recorded on a branch of
 another Moodle version (`MOODLE_503_*` is expected on 503), or checked out on a different branch.
-If the new version is lower than any plugin's current one, nothing is written. Nothing is
-committed: review the diff with `mudev status` and commit it yourself.
+If the new version is lower than any plugin's current one, nothing is written.
+
+## Setting the release
+
+```sh
+mudev release set release +                  # each plugin's own release + "+"
+mudev release set release v5.3.2.01+         # every plugin must be at v5.3.2.01
+mudev release set release v5.3.3.01          # final release
+```
+
+`release set release` sets `$plugin->release` and keeps `CHANGELOG.md` in step:
+
+- A development release (`v5.3.2.01+`) adds
+  `## [Unreleased](https://github.com/mutms/moodle-<component>/compare/v5.3.2.01...MOODLE_503_DEV)`
+  with `- No changes` above the newest entry.
+- A final release (`v5.3.2.02`) needs a development release below it and `[Unreleased]` on top of
+  the changelog, which becomes
+  `## [v5.3.2.02](https://github.com/mutms/moodle-<component>/compare/v5.3.2.01...v5.3.2.02) - <today>`.
+
+Every change is worked out first: if any plugin cannot take the value, nothing is written.
 
 ## Publishing the stable branches
 
 ```sh
-mudev release push
+mudev release push [path]
 ```
 
 For every release-managed plugin, `release push` pushes `MOODLE_XXX_DEV` to `MOODLE_XXX_STABLE` on
@@ -354,17 +393,18 @@ development branch, clean, level with `origin`, and `origin`'s stable branch mus
 fast-forward. Nothing is fetched: `origin` is as the checkout last saw it, so fetch first if others
 push too. Any failure is listed and nothing is pushed. A missing stable branch is created.
 Nothing is forced; if a push is rejected the run stops there, leaving earlier plugins pushed.
-After the branches, it pushes the release tags on the released commits. Either every plugin has one or
-none does: if only some do, nothing is pushed.
+Every plugin must have the tag of its `$plugin->release`, made by `release tag`, on the commit
+being released; the tags are pushed after the branches. With a path, only that plugin is checked and
+pushed, and Moodle core is left alone.
 
 ## Tagging a release
 
 ```sh
-mudev release tag         # type 'tag' to confirm
-mudev release push        # pushes the branches and the tags
+mudev release tag [path]  # type 'tag' to confirm
+mudev release push [path] # pushes the branches and the tags
 ```
 
-The tag is `$plugin->release` (`v5.3.2.01` on 503). `release tag` looks only at the local checkouts:
-every release-managed plugin must be on the development branch and clean, all with the same release
-and version, and dependencies on each other at that version.
+Each plugin is tagged with its own `$plugin->release` (`v5.3.2.01` on 503). `release tag` looks only
+at the local checkouts: each plugin must be on the development branch and clean, declare a final
+release (no `+`), and its `CHANGELOG.md` must start with the notes of that release.
 One problem anywhere means nothing is tagged, and an existing tag is never moved.

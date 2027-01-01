@@ -60,14 +60,17 @@ Formats: `docs/plugin-format.md` (identity, `source` kinds, `relpath`, branch re
 `docs/usage.md`.
 
 **Release tooling is for Moodle 5.3 and later only**; MuTMS releases up to 5.2 are made with an
-older tool. `release set version <YYYYMMDDxx|today>` (`internal/workspace/release.go`) sets
-`$plugin->version`, and dependencies between them, in every plugin whose entry carries the
-recipe's `extra.mudev.release` flavour; the suffix is the first and last digit of `mdlbranch`
-(503 → `53`). `release push` (`releasepush.go`) checks every release-managed plugin, then pushes
-`MOODLE_XXX_DEV` to `MOODLE_XXX_STABLE` on `origin`; one plugin not ready means nothing is pushed.
-`release tag`
-(`releasetag.go`) tags each with its common `$plugin->release` after a typed confirmation, and
-`release push` pushes those tags after the branches. Setting `$plugin->release` and changelogs are not implemented yet. `clone` warns on
+older tool. Plugins are released together after each Moodle release, and one at a time in between,
+so every release command takes an optional plugin path (`onlyPath` in `internal/workspace/release.go`).
+`release set version <YYYYMMDDxx|today> [path]` (`release.go`) sets `$plugin->version`, and
+dependencies between them unless a path is given, in every plugin whose entry carries the recipe's
+`extra.mudev.release` flavour; the suffix is the first and last digit of `mdlbranch` (503 → `53`).
+`release set release <vX|vX+|+> [path]` (`releaseset.go`) sets `$plugin->release` and opens or
+closes the `[Unreleased]` entry of `CHANGELOG.md` (`internal/moodle/changelog.go`). `release tag
+[path]` (`releasetag.go`) tags each plugin with its own final release after checking the changelog
+starts with it. `release push [path]` (`releasepush.go`) checks every selected plugin, then pushes
+`MOODLE_XXX_DEV` to `MOODLE_XXX_STABLE` on `origin` and the release tags; a plugin without its
+release tag on the released commit means nothing is pushed. `clone` warns on
 a flavour not in `knownFlavours` (`internal/workspace/clone.go`). The recommended release recipe is the `release` edition: one
 subtree-merged repository (`mutms/mutms.git`) at a tag, `plugins: []` — no per-plugin pins.
 

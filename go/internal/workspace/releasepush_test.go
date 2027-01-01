@@ -38,10 +38,10 @@ func releasePushFixture(t *testing.T) string {
 	return root
 }
 
-func releasePushIn(root string) (string, error) {
+func releasePushIn(root, path string) (string, error) {
 	var out strings.Builder
 
-	err := ReleasePush(context.Background(), ReleasePushOptions{Config: testConfig(), Root: root, Out: &out})
+	err := ReleasePush(context.Background(), ReleasePushOptions{Config: testConfig(), Root: root, Path: path, Out: &out})
 
 	return out.String(), err
 }
@@ -54,10 +54,23 @@ func stableExists(t *testing.T, root string, plugin string) bool {
 	return gitOut(t, dir, "ls-remote", "--heads", "origin", "MOODLE_503_STABLE") != ""
 }
 
-func TestReleasePushPublishesStable(t *testing.T) {
-	root := releasePushFixture(t)
+// taggedFixture is releaseTagFixture with both plugins tagged.
+func taggedFixture(t *testing.T) string {
+	t.Helper()
 
-	if out, err := releasePushIn(root); err != nil {
+	root := releaseTagFixture(t)
+
+	if out, err := runTagStep(ReleaseTag, root, "", "tag\n"); err != nil {
+		t.Fatalf("ReleaseTag: %v\n%s", err, out)
+	}
+
+	return root
+}
+
+func TestReleasePushPublishesStable(t *testing.T) {
+	root := taggedFixture(t)
+
+	if out, err := releasePushIn(root, ""); err != nil {
 		t.Fatalf("ReleasePush: %v\n%s", err, out)
 	}
 
@@ -69,7 +82,7 @@ func TestReleasePushPublishesStable(t *testing.T) {
 		t.Error("a plugin that is not release-managed was pushed")
 	}
 
-	out, err := releasePushIn(root)
+	out, err := releasePushIn(root, "")
 	if err != nil || !strings.Contains(out, "2 already up to date") {
 		t.Errorf("second run: %v\n%s", err, out)
 	}
@@ -101,11 +114,11 @@ func TestReleasePushPushesNothingWhenOnePluginIsNotReady(t *testing.T) {
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			root := releasePushFixture(t)
+			root := taggedFixture(t)
 
 			c.spoil(t, filepath.Join(root, "public", "admin", "tool", "muprog"))
 
-			out, err := releasePushIn(root)
+			out, err := releasePushIn(root, "")
 			if err == nil || !strings.Contains(out, c.want) {
 				t.Fatalf("err = %v, output:\n%s", err, out)
 			}
@@ -120,7 +133,7 @@ func TestReleasePushPushesNothingWhenOnePluginIsNotReady(t *testing.T) {
 }
 
 func TestReleasePushPublishesAPatchedCore(t *testing.T) {
-	root := releasePushFixture(t)
+	root := taggedFixture(t)
 
 	const dev = "patch/mutenancy/MOODLE_503_DEV"
 
@@ -139,11 +152,62 @@ func TestReleasePushPublishesAPatchedCore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if out, err := releasePushIn(root); err != nil {
+	if out, err := releasePushIn(root, ""); err != nil {
 		t.Fatalf("ReleasePush: %v\n%s", err, out)
 	}
 
 	if gitOut(t, root, "ls-remote", "--heads", "origin", "patch/mutenancy/MOODLE_503_STABLE") == "" {
 		t.Error("core stable branch not pushed")
+	}
+}
+
+func TestReleasePushNeedsTheReleaseTag(t *testing.T) {
+	root := releaseTagFixture(t)
+
+	// Only mulib is tagged.
+	if out, err := runTagStep(ReleaseTag, root, "public/admin/tool/mulib", "tag\n"); err != nil {
+		t.Fatalf("ReleaseTag: %v\n%s", err, out)
+	}
+
+	out, err := releasePushIn(root, "")
+	if err == nil || !strings.Contains(out, `no tag "v5.3.2.01" on the commit being released`) {
+		t.Fatalf("err = %v, output:\n%s", err, out)
+	}
+
+	if stableExists(t, root, "mulib") {
+		t.Error("branch pushed although muprog is not tagged")
+	}
+
+	if _, remote := pluginTags(t, root, "mulib"); remote != "" {
+		t.Errorf("tag pushed: %q", remote)
+	}
+}
+
+func TestReleasePushOnePlugin(t *testing.T) {
+	root := releaseTagFixture(t)
+
+	if out, err := runTagStep(ReleaseTag, root, "public/admin/tool/muprog", "tag\n"); err != nil {
+		t.Fatalf("ReleaseTag: %v\n%s", err, out)
+	}
+
+	// mulib is untagged and core is on a development branch: neither matters.
+	if out, err := releasePushIn(root, "public/admin/tool/muprog"); err != nil {
+		t.Fatalf("ReleasePush: %v\n%s", err, out)
+	}
+
+	if !stableExists(t, root, "muprog") {
+		t.Error("muprog stable branch not pushed")
+	}
+
+	if _, remote := pluginTags(t, root, "muprog"); !strings.Contains(remote, "refs/tags/v5.3.2.01") {
+		t.Errorf("muprog tag not pushed: %q", remote)
+	}
+
+	if stableExists(t, root, "mulib") {
+		t.Error("mulib pushed although only muprog was asked for")
+	}
+
+	if _, err := releasePushIn(root, "public/admin/tool/nothere"); err == nil {
+		t.Error("an unknown path must be refused")
 	}
 }

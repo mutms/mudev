@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `release set release <vX|vX+|+> [path]` sets `$plugin->release` and opens or closes the
+  `[Unreleased]` entry of `CHANGELOG.md`.
+- `release set version`, `release tag` and `release push` take an optional plugin path, to release
+  one plugin on its own.
+
+### Changed
+
+- `release tag` tags each plugin with its own release and requires release notes for it on top of
+  `CHANGELOG.md`; plugins no longer need to share one release and version.
+- `release push` requires every plugin to have its release tag on the commit being released.
+
 ## [0.5.1] - 2026-12-14
 
 ### Fixed

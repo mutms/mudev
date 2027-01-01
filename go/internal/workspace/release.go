@@ -35,6 +35,10 @@ type SetVersionOptions struct {
 	// Value is the version stamp to set, e.g. 2026110553, or TodayVersion.
 	Value string
 
+	// Path limits the change to the release-managed plugin at this path
+	// relative to Root, e.g. public/auth/musaml; empty means all of them.
+	Path string
+
 	// Now is the clock TodayVersion is read from; nil means time.Now.
 	Now func() time.Time
 
@@ -94,11 +98,22 @@ func SetVersion(ctx context.Context, opts SetVersionOptions) error {
 		return err
 	}
 
-	out := newOutput(opts.Out)
-
-	selected, components, err := selectReleasePlugins(root, repos, flavour, mdlbranch, out)
+	repos, err = onlyPath(repos, flavour, opts.Path)
 	if err != nil {
 		return err
+	}
+
+	out := newOutput(opts.Out)
+
+	selected, components, err := selectReleasePlugins(root, repos, flavour, mdlbranch, opts.Path != "", out)
+	if err != nil {
+		return err
+	}
+
+	// A plugin released on its own keeps its dependencies: the plugins it
+	// depends on are not released with it.
+	if opts.Path != "" {
+		components = nil
 	}
 
 	if len(selected) == 0 {
@@ -214,63 +229,80 @@ func resolveVersion(opts SetVersionOptions, mdlbranch string) (string, error) {
 	return version, nil
 }
 
+// onlyPath narrows repos to the release-managed plugin at path; an empty path
+// keeps them all.
+func onlyPath(repos []Repo, flavour, path string) ([]Repo, error) {
+	if path == "" {
+		return repos, nil
+	}
+
+	clean := filepath.ToSlash(filepath.Clean(path))
+
+	for _, repo := range repos {
+		if repo.Path == clean && !repo.Core && repo.Release == flavour {
+			return []Repo{repo}, nil
+		}
+	}
+
+	return nil, fmt.Errorf("%s is not a release-managed plugin of this workspace", path)
+}
+
+// skipReason says why a release-managed plugin cannot be changed by a
+// release, empty when it can.
+func skipReason(root string, repo Repo, mdlbranch string) string {
+	branchPrefix := "MOODLE_" + mdlbranch + "_"
+
+	switch {
+	case repo.Missing:
+		return "not checked out"
+
+	case repo.RecordedRemoteBranch == "":
+		return fmt.Sprintf("the recipe pins %s rather than a branch", repo.RecordedRef)
+
+	case !strings.HasPrefix(repo.RecordedRemoteBranch, branchPrefix):
+		return fmt.Sprintf("branch %s is not a %s branch", repo.RecordedRemoteBranch, mdlbranch)
+
+	case repo.Strayed():
+		return fmt.Sprintf("on branch %s, the recipe expects %s", repo.Status.Branch, repo.RecordedBranch)
+
+	case repo.Status.Detached:
+		return fmt.Sprintf("HEAD is detached, the recipe expects branch %s", repo.RecordedBranch)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, repo.Path, "version.php")); err != nil || repo.Version.Version == "" {
+		return "no $plugin->version in version.php"
+	}
+
+	return ""
+}
+
 // selectReleasePlugins picks the plugins a release changes, reporting each
 // release-managed one it passes over, and returns their components so their
-// dependencies on each other can follow.
-func selectReleasePlugins(root string, repos []Repo, flavour, mdlbranch string, out output) ([]Repo, []string, error) {
+// dependencies on each other can follow. With strict, a plugin that would be
+// passed over is an error instead.
+func selectReleasePlugins(root string, repos []Repo, flavour, mdlbranch string, strict bool, out output) ([]Repo, []string, error) {
 	var (
 		selected   []Repo
 		components []string
 	)
-
-	branchPrefix := "MOODLE_" + mdlbranch + "_"
-
-	skip := func(repo Repo, format string, args ...any) {
-		out.printf("%s", header(repo.Path))
-		out.stepf("skipped: "+format, args...)
-	}
 
 	for _, repo := range repos {
 		if repo.Core || repo.Release != flavour {
 			continue
 		}
 
-		switch {
-		case repo.Missing:
-			skip(repo, "not checked out")
+		if reason := skipReason(root, repo, mdlbranch); reason != "" {
+			if strict {
+				return nil, nil, fmt.Errorf("%s: %s", repo.Path, reason)
+			}
 
-			continue
-
-		case repo.RecordedRemoteBranch == "":
-			skip(repo, "the recipe pins %s rather than a branch", repo.RecordedRef)
-
-			continue
-
-		case !strings.HasPrefix(repo.RecordedRemoteBranch, branchPrefix):
-			skip(repo, "branch %s is not a %s branch", repo.RecordedRemoteBranch, mdlbranch)
-
-			continue
-
-		case repo.Strayed():
-			skip(repo, "on branch %s, the recipe expects %s", repo.Status.Branch, repo.RecordedBranch)
-
-			continue
-
-		case repo.Status.Detached:
-			skip(repo, "HEAD is detached, the recipe expects branch %s", repo.RecordedBranch)
+			out.printf("%s", header(repo.Path))
+			out.stepf("skipped: %s", reason)
 
 			continue
 		}
 
-		dir := filepath.Join(root, repo.Path)
-
-		if _, err := os.Stat(filepath.Join(dir, "version.php")); err != nil || repo.Version.Version == "" {
-			skip(repo, "no $plugin->version in version.php")
-
-			continue
-		}
-
-		component, err := moodle.Component(dir)
+		component, err := moodle.Component(filepath.Join(root, repo.Path))
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", repo.Path, err)
 		}
